@@ -1,0 +1,20 @@
+dataset_id: example_P4_001
+dataset_name: Example metabolite-immune dataset
+project_id: P4
+producing_group: M.P. Roberti & C. Rauber
+omics:
+- metabolomics
+- immune_phenotype
+- clinical_metadata
+sample_type:
+- blood
+- tissue
+description: Synthetic example dataset demonstrating metabolomics, immune_phenotype
+  storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  metabolomics: example_metabolomics_abundance.parquet
+  metabolite_annotations: example_metabolite_annotations.csv
+  immune_phenotype: example_immune_phenotype.csv
+  clinical_metadata: example_clinical_metadata.csv

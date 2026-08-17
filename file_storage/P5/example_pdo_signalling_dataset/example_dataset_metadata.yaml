@@ -1,0 +1,18 @@
+dataset_id: example_P5_001
+dataset_name: Example PDO signalling dataset
+project_id: P5
+producing_group: M. Boutros & M. Ebert
+omics:
+- transcriptomics
+- phenotype
+- treatment_response
+sample_type:
+- organoid
+description: Synthetic example dataset demonstrating transcriptomics, phenotype, treatment_response
+  storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  transcriptomics: example_transcriptomics_abundance.parquet
+  phenotype: example_phenotype.csv
+  treatment_response: example_treatment_response.csv

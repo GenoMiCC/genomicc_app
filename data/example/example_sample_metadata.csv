@@ -1,0 +1,7 @@
+sample_id,project_id,donor_id,treatment,control_type,pair_id,sample_type
+example_S01,P1,example_D01,DMSO,DMSO,example_pair_01,stool
+example_S02,P1,example_D02,DMSO,DMSO,example_pair_02,stool
+example_S03,P1,example_D03,DMSO,DMSO,example_pair_03,stool
+example_S04,P1,example_D01,example_treatment,,example_pair_01,stool
+example_S05,P1,example_D02,example_treatment,,example_pair_02,stool
+example_S06,P1,example_D03,example_treatment,,example_pair_03,stool

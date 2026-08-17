@@ -1,0 +1,13 @@
+assay_id,experiment_id,drug_id,species_id,time,drug_concentration,parent_drug_abundance,candidate_metabolite_abundance,growth,replicate,control_type
+example_assay_0_1,example_validation_01,example_drug_01,example_species_006,0,0.1,101.9564064301517,-0.6642432471978942,1.0249343248624363,1,live bacteria
+example_assay_0_2,example_validation_01,example_drug_01,example_species_006,0,0.1,103.0161855039534,-0.4030497134000747,0.9972137225491368,2,live bacteria
+example_assay_0_3,example_validation_01,example_drug_01,example_species_006,0,0.1,98.96795954854845,3.9704634698743666,0.9967721350810932,3,live bacteria
+example_assay_6_1,example_validation_01,example_drug_01,example_species_006,6,0.1,81.40271965562047,10.733861717783277,0.8633407093075696,1,live bacteria
+example_assay_6_2,example_validation_01,example_drug_01,example_species_006,6,0.1,80.99110614901595,15.150506772748003,0.8710311987481678,2,live bacteria
+example_assay_6_3,example_validation_01,example_drug_01,example_species_006,6,0.1,81.15434632867287,14.489256522247496,0.8808592667895472,3,live bacteria
+example_assay_12_1,example_validation_01,example_drug_01,example_species_006,12,0.1,64.85994978234372,25.663832552360226,0.7434469278981124,1,live bacteria
+example_assay_12_2,example_validation_01,example_drug_01,example_species_006,12,0.1,67.59996677004716,23.45655265139052,0.6939096395140549,2,live bacteria
+example_assay_12_3,example_validation_01,example_drug_01,example_species_006,12,0.1,66.37911836833294,21.3805316082394,0.7243729110551587,3,live bacteria
+example_assay_24_1,example_validation_01,example_drug_01,example_species_006,24,0.1,44.69088255702143,35.17175072815101,0.5361617418324122,1,live bacteria
+example_assay_24_2,example_validation_01,example_drug_01,example_species_006,24,0.1,45.1536442210508,34.84338192745801,0.5680177127739477,2,live bacteria
+example_assay_24_3,example_validation_01,example_drug_01,example_species_006,24,0.1,44.23174404958272,31.581700036213178,0.49558238897772156,3,live bacteria

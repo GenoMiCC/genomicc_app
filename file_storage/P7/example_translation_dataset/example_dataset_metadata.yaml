@@ -1,0 +1,20 @@
+dataset_id: example_P7_001
+dataset_name: Example translation dataset
+project_id: P7
+producing_group: J. Betge & J. Schott
+omics:
+- rnaseq
+- riboseq
+- proteomics
+- clinical_metadata
+sample_type:
+- organoid
+- tumour
+description: Synthetic example dataset demonstrating rnaseq, riboseq, proteomics storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  rnaseq: example_rnaseq_abundance.parquet
+  riboseq: example_riboseq_abundance.parquet
+  proteomics: example_proteomics_abundance.parquet
+  clinical_metadata: example_clinical_metadata.csv

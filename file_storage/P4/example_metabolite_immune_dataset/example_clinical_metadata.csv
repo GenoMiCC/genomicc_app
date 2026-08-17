@@ -1,0 +1,19 @@
+pat_id,sample_id,project_id,collection_date,sampling_stage,age,diagnosis,diagnosis_subtype,chemotherapy_naive,antibiotic_use,diet,sample_type,immunotherapy_context,tumour_immune_recognition_status,ketone_bile_acid_metabolism_context,immune_checkpoint_inhibitor_response
+P4_PAT001,P4_PAT001_T0_BLOOD,P4,2026-02-05,Baseline,53,Colorectal cancer,MSI-high CRC,y,no,high_fibre,blood,chemotherapy_only,intermediate,bile_acid_focus,not_evaluable
+P4_PAT001,P4_PAT001_T1_BLOOD,P4,2026-02-26,Post_therapy_T1,53,Colorectal cancer,MSI-high CRC,n,no,high_fibre,blood,chemotherapy_only,high,bile_acid_focus,stable_disease
+P4_PAT001,P4_PAT001_T2_BLOOD,P4,2026-04-09,Post_therapy_T2,53,Colorectal cancer,MSI-high CRC,n,no,high_fibre,blood,chemotherapy_only,low,bile_acid_focus,partial_response
+P4_PAT002,P4_PAT002_T0_BLOOD,P4,2026-02-09,Baseline,57,Colorectal cancer,metastatic CRC,y,no,low_fibre,blood,ICI_plus_chemotherapy,high,ketone_body_focus,not_evaluable
+P4_PAT002,P4_PAT002_T1_BLOOD,P4,2026-03-02,Post_therapy_T1,57,Colorectal cancer,metastatic CRC,n,no,low_fibre,blood,ICI_plus_chemotherapy,low,ketone_body_focus,stable_disease
+P4_PAT002,P4_PAT002_T2_BLOOD,P4,2026-04-13,Post_therapy_T2,57,Colorectal cancer,metastatic CRC,n,no,low_fibre,blood,ICI_plus_chemotherapy,intermediate,ketone_body_focus,partial_response
+P4_PAT003,P4_PAT003_T0_BLOOD,P4,2026-02-13,Baseline,61,Colorectal cancer,MSS CRC,y,no,omnivore,blood,chemotherapy_only,low,bile_acid_focus,not_evaluable
+P4_PAT003,P4_PAT003_T1_BLOOD,P4,2026-03-06,Post_therapy_T1,61,Colorectal cancer,MSS CRC,n,no,omnivore,blood,chemotherapy_only,intermediate,bile_acid_focus,stable_disease
+P4_PAT003,P4_PAT003_T2_BLOOD,P4,2026-04-17,Post_therapy_T2,61,Colorectal cancer,MSS CRC,n,no,omnivore,blood,chemotherapy_only,high,bile_acid_focus,partial_response
+P4_PAT004,P4_PAT004_T0_BLOOD,P4,2026-02-17,Baseline,65,Colorectal cancer,MSI-high CRC,y,no,high_fibre,blood,ICI_plus_chemotherapy,intermediate,ketone_body_focus,not_evaluable
+P4_PAT004,P4_PAT004_T1_BLOOD,P4,2026-03-10,Post_therapy_T1,65,Colorectal cancer,MSI-high CRC,n,no,high_fibre,blood,ICI_plus_chemotherapy,high,ketone_body_focus,stable_disease
+P4_PAT004,P4_PAT004_T2_BLOOD,P4,2026-04-21,Post_therapy_T2,65,Colorectal cancer,MSI-high CRC,n,yes,high_fibre,blood,ICI_plus_chemotherapy,low,ketone_body_focus,partial_response
+P4_PAT005,P4_PAT005_T0_BLOOD,P4,2026-02-21,Baseline,69,Colorectal cancer,metastatic CRC,y,no,low_fibre,blood,chemotherapy_only,high,bile_acid_focus,not_evaluable
+P4_PAT005,P4_PAT005_T1_BLOOD,P4,2026-03-14,Post_therapy_T1,69,Colorectal cancer,metastatic CRC,n,yes,low_fibre,blood,chemotherapy_only,low,bile_acid_focus,stable_disease
+P4_PAT005,P4_PAT005_T2_BLOOD,P4,2026-04-25,Post_therapy_T2,69,Colorectal cancer,metastatic CRC,n,no,low_fibre,blood,chemotherapy_only,intermediate,bile_acid_focus,partial_response
+P4_PAT006,P4_PAT006_T0_BLOOD,P4,2026-02-25,Baseline,73,Colorectal cancer,MSS CRC,y,yes,omnivore,blood,ICI_plus_chemotherapy,low,ketone_body_focus,not_evaluable
+P4_PAT006,P4_PAT006_T1_BLOOD,P4,2026-03-18,Post_therapy_T1,73,Colorectal cancer,MSS CRC,n,no,omnivore,blood,ICI_plus_chemotherapy,intermediate,ketone_body_focus,stable_disease
+P4_PAT006,P4_PAT006_T2_BLOOD,P4,2026-04-29,Post_therapy_T2,73,Colorectal cancer,MSS CRC,n,no,omnivore,blood,ICI_plus_chemotherapy,high,ketone_body_focus,partial_response

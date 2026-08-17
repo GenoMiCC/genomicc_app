@@ -1,0 +1,30 @@
+drug_id,drug_name,drug_class,mode_of_action,primary_target,target_process,metadata_status
+example_drug_01,Example drug 1,demo investigational,DNA damage,Example target 1,DNA damage,demo
+example_drug_02,Example drug 2,demo investigational,DNA synthesis,Example target 2,DNA synthesis,demo
+example_drug_03,Example drug 3,demo investigational,microtubule targeting,Example target 3,microtubule targeting,demo
+example_drug_04,Example drug 4,demo investigational,kinase inhibition,Example target 4,kinase inhibition,demo
+example_drug_05,Example drug 5,demo investigational,protein synthesis,Example target 5,protein synthesis,demo
+example_drug_06,Example drug 6,demo investigational,other,Example target 6,other,demo
+example_drug_07,Example drug 7,demo investigational,DNA damage,Example target 7,DNA damage,demo
+example_drug_08,Example drug 8,demo investigational,DNA synthesis,Example target 8,DNA synthesis,demo
+example_drug_09,Example drug 9,demo investigational,microtubule targeting,Example target 9,microtubule targeting,demo
+example_drug_10,Example drug 10,demo investigational,kinase inhibition,Example target 1,kinase inhibition,demo
+example_drug_11,Example drug 11,demo investigational,protein synthesis,Example target 2,protein synthesis,demo
+example_drug_12,Example drug 12,demo investigational,other,Example target 3,other,demo
+example_drug_13,Example drug 13,demo investigational,DNA damage,Example target 4,DNA damage,demo
+example_drug_14,Example drug 14,demo investigational,DNA synthesis,Example target 5,DNA synthesis,demo
+example_drug_15,Example drug 15,demo investigational,microtubule targeting,Example target 6,microtubule targeting,demo
+example_drug_16,Example drug 16,demo investigational,kinase inhibition,Example target 7,kinase inhibition,demo
+example_drug_17,Example drug 17,demo investigational,protein synthesis,Example target 8,protein synthesis,demo
+example_drug_18,Example drug 18,demo investigational,other,Example target 9,other,demo
+example_drug_19,Example drug 19,demo investigational,DNA damage,Example target 1,DNA damage,demo
+example_drug_20,Example drug 20,demo investigational,DNA synthesis,Example target 2,DNA synthesis,demo
+example_drug_21,Example drug 21,demo investigational,microtubule targeting,Example target 3,microtubule targeting,demo
+example_drug_22,Example drug 22,demo investigational,kinase inhibition,Example target 4,kinase inhibition,demo
+example_drug_23,Example drug 23,demo investigational,protein synthesis,Example target 5,protein synthesis,demo
+example_drug_24,Example drug 24,demo investigational,other,Example target 6,other,demo
+example_drug_25,Example drug 25,demo investigational,DNA damage,Example target 7,DNA damage,demo
+example_drug_26,Example drug 26,demo investigational,DNA synthesis,Example target 8,DNA synthesis,demo
+example_drug_27,Example drug 27,demo investigational,microtubule targeting,Example target 9,microtubule targeting,demo
+example_drug_28,Example drug 28,demo investigational,kinase inhibition,Example target 1,kinase inhibition,demo
+example_drug_29,Example drug 29,demo investigational,protein synthesis,Example target 2,protein synthesis,demo

@@ -1,0 +1,19 @@
+pat_id,sample_id,project_id,collection_date,sampling_stage,age,diagnosis,diagnosis_subtype,chemotherapy_naive,antibiotic_use,diet,sample_type,therapy_regimen,therapy_setting,translation_pathway_context,drug_tolerance_status
+P7_PAT001,P7_PAT001_T0_TUMOUR,P7,2026-02-05,Baseline,53,Colorectal cancer,MSI-high CRC,y,no,high_fibre,tumour,FOLFIRI,clinical_sample_linked,mTOR_independent,baseline
+P7_PAT001,P7_PAT001_T1_TUMOUR,P7,2026-02-26,Post_therapy_T1,53,Colorectal cancer,MSI-high CRC,n,no,high_fibre,tumour,FOLFIRI,clinical_sample_linked,mixed,early_adaptive
+P7_PAT001,P7_PAT001_T2_TUMOUR,P7,2026-04-09,Post_therapy_T2,53,Colorectal cancer,MSI-high CRC,n,no,high_fibre,tumour,FOLFIRI,clinical_sample_linked,mTOR_dependent,persistent_tolerant
+P7_PAT002,P7_PAT002_T0_TUMOUR,P7,2026-02-09,Baseline,57,Colorectal cancer,metastatic CRC,y,no,low_fibre,tumour,CAPOX,PDO_model_linked,mixed,baseline
+P7_PAT002,P7_PAT002_T1_TUMOUR,P7,2026-03-02,Post_therapy_T1,57,Colorectal cancer,metastatic CRC,n,no,low_fibre,tumour,CAPOX,PDO_model_linked,mTOR_dependent,early_adaptive
+P7_PAT002,P7_PAT002_T2_TUMOUR,P7,2026-04-13,Post_therapy_T2,57,Colorectal cancer,metastatic CRC,n,no,low_fibre,tumour,CAPOX,PDO_model_linked,mTOR_independent,persistent_tolerant
+P7_PAT003,P7_PAT003_T0_TUMOUR,P7,2026-02-13,Baseline,61,Colorectal cancer,MSS CRC,y,no,omnivore,tumour,FOLFOX,clinical_sample_linked,mTOR_dependent,baseline
+P7_PAT003,P7_PAT003_T1_TUMOUR,P7,2026-03-06,Post_therapy_T1,61,Colorectal cancer,MSS CRC,n,no,omnivore,tumour,FOLFOX,clinical_sample_linked,mTOR_independent,early_adaptive
+P7_PAT003,P7_PAT003_T2_TUMOUR,P7,2026-04-17,Post_therapy_T2,61,Colorectal cancer,MSS CRC,n,no,omnivore,tumour,FOLFOX,clinical_sample_linked,mixed,persistent_tolerant
+P7_PAT004,P7_PAT004_T0_TUMOUR,P7,2026-02-17,Baseline,65,Colorectal cancer,MSI-high CRC,y,no,high_fibre,tumour,FOLFIRI,PDO_model_linked,mTOR_independent,baseline
+P7_PAT004,P7_PAT004_T1_TUMOUR,P7,2026-03-10,Post_therapy_T1,65,Colorectal cancer,MSI-high CRC,n,no,high_fibre,tumour,FOLFIRI,PDO_model_linked,mixed,early_adaptive
+P7_PAT004,P7_PAT004_T2_TUMOUR,P7,2026-04-21,Post_therapy_T2,65,Colorectal cancer,MSI-high CRC,n,yes,high_fibre,tumour,FOLFIRI,PDO_model_linked,mTOR_dependent,persistent_tolerant
+P7_PAT005,P7_PAT005_T0_TUMOUR,P7,2026-02-21,Baseline,69,Colorectal cancer,metastatic CRC,y,no,low_fibre,tumour,CAPOX,clinical_sample_linked,mixed,baseline
+P7_PAT005,P7_PAT005_T1_TUMOUR,P7,2026-03-14,Post_therapy_T1,69,Colorectal cancer,metastatic CRC,n,yes,low_fibre,tumour,CAPOX,clinical_sample_linked,mTOR_dependent,early_adaptive
+P7_PAT005,P7_PAT005_T2_TUMOUR,P7,2026-04-25,Post_therapy_T2,69,Colorectal cancer,metastatic CRC,n,no,low_fibre,tumour,CAPOX,clinical_sample_linked,mTOR_independent,persistent_tolerant
+P7_PAT006,P7_PAT006_T0_TUMOUR,P7,2026-02-25,Baseline,73,Colorectal cancer,MSS CRC,y,yes,omnivore,tumour,FOLFOX,PDO_model_linked,mTOR_dependent,baseline
+P7_PAT006,P7_PAT006_T1_TUMOUR,P7,2026-03-18,Post_therapy_T1,73,Colorectal cancer,MSS CRC,n,no,omnivore,tumour,FOLFOX,PDO_model_linked,mTOR_independent,early_adaptive
+P7_PAT006,P7_PAT006_T2_TUMOUR,P7,2026-04-29,Post_therapy_T2,73,Colorectal cancer,MSS CRC,n,no,omnivore,tumour,FOLFOX,PDO_model_linked,mixed,persistent_tolerant

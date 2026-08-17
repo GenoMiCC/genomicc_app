@@ -1,0 +1,7 @@
+sample_id,project_id,sample_type,experimental_group
+example_P8_S001,P8,organ-on-chip,control
+example_P8_S002,P8,organ-on-chip,treated
+example_P8_S003,P8,organ-on-chip,control
+example_P8_S004,P8,organ-on-chip,treated
+example_P8_S005,P8,organ-on-chip,control
+example_P8_S006,P8,organ-on-chip,treated

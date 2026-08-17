@@ -1,0 +1,18 @@
+dataset_id: example_P8_001
+dataset_name: Example organ-chip dataset
+project_id: P8
+producing_group: "S. Sch\xFCrle & A. Schubert"
+omics:
+- imaging
+- microbiome
+- drug_response
+sample_type:
+- organ-on-chip
+description: Synthetic example dataset demonstrating imaging, microbiome, drug_response
+  storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  imaging: example_imaging_features.csv
+  microbiome: example_bacterial_abundance.parquet
+  drug_response: example_drug_response.csv

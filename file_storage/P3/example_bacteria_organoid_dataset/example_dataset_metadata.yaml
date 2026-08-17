@@ -1,0 +1,18 @@
+dataset_id: example_P3_001
+dataset_name: Example bacteria-organoid dataset
+project_id: P3
+producing_group: L. Hinze & J. Puschhof
+omics:
+- microbiome
+- drug_screen
+- metabolic_assay
+sample_type:
+- organoid
+description: Synthetic example dataset demonstrating microbiome, drug_screen, metabolic_assay
+  storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  microbiome: example_bacterial_abundance.parquet
+  drug_screen: example_drug_screen.csv
+  metabolic_assay: example_metabolic_assay.csv

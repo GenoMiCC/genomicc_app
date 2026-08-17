@@ -1,0 +1,7 @@
+sample_id,project_id,sample_type,experimental_group
+example_P3_S001,P3,organoid,control
+example_P3_S002,P3,organoid,treated
+example_P3_S003,P3,organoid,control
+example_P3_S004,P3,organoid,treated
+example_P3_S005,P3,organoid,control
+example_P3_S006,P3,organoid,treated

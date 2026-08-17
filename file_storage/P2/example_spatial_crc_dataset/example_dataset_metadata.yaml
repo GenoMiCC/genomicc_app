@@ -1,0 +1,15 @@
+dataset_id: example_P2_001
+dataset_name: Example spatial CRC dataset
+project_id: P2
+producing_group: E. Burgermeister & G. Zeller
+omics:
+- spatial
+- transcriptomics
+sample_type:
+- tissue
+description: Synthetic example dataset demonstrating spatial, transcriptomics storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  spatial: example_spatial_features.csv
+  transcriptomics: example_transcriptomics_abundance.parquet

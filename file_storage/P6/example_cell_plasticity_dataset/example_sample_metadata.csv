@@ -1,0 +1,7 @@
+sample_id,project_id,sample_type,experimental_group
+example_P6_S001,P6,stool,control
+example_P6_S002,P6,tissue,treated
+example_P6_S003,P6,stool,control
+example_P6_S004,P6,tissue,treated
+example_P6_S005,P6,stool,control
+example_P6_S006,P6,tissue,treated

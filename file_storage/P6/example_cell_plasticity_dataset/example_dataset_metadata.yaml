@@ -1,0 +1,19 @@
+dataset_id: example_P6_001
+dataset_name: Example cell-plasticity dataset
+project_id: P6
+producing_group: J. Zaugg & R. Jackstadt
+omics:
+- single_cell_transcriptomics
+- epigenomics
+- microbiome
+sample_type:
+- stool
+- tissue
+description: Synthetic example dataset demonstrating single_cell_transcriptomics,
+  epigenomics, microbiome storage.
+is_example: true
+files:
+  sample_metadata: example_sample_metadata.csv
+  single_cell_transcriptomics: example_single_cell_expression.parquet
+  epigenomics: example_epigenomics_features.csv
+  microbiome: example_microbiome_abundance.parquet
