@@ -2,11 +2,14 @@ from pathlib import Path
 import re
 import pandas as pd
 import streamlit as st
-from src.data.discovery import dataset_file,discover_datasets
+from src.data.discovery import dataset_file, discover_datasets
 from src.data.example_dataset_descriptions import get_example_dataset_about
-from src.services.exports import dataframe_csv,export_filename
+from src.services.exports import dataframe_csv, export_filename
 
-st.set_page_config( page_title="Data Explorer", layout="wide",)
+st.set_page_config(
+    page_title="Data Explorer",
+    layout="wide",
+)
 
 st.title("Data Explorer")
 
@@ -49,6 +52,7 @@ def summarize_metadata_levels(df: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(out)
+
 
 catalogue = discover_datasets()
 temporary = st.session_state.get("temporary_datasets", [])
@@ -94,9 +98,7 @@ omics = c2.selectbox(
 )
 
 if omics != "All":
-    filtered = filtered[
-        filtered.omics.apply(lambda values: omics in values)
-    ]
+    filtered = filtered[filtered.omics.apply(lambda values: omics in values)]
 
 if filtered.empty:
     st.info("No datasets match these filters.")
@@ -105,16 +107,13 @@ if filtered.empty:
 # -----------------------------
 # Dataset catalogue table
 # -----------------------------
-display = (
-    filtered
-    .assign(Omics=filtered.omics.apply(lambda values: " + ".join(values)))
-    [["project_id", "dataset_name", "Omics"]]
-    .rename(
-        columns={
-            "project_id": "Project",
-            "dataset_name": "Dataset",
-        }
-    )
+display = filtered.assign(
+    Omics=filtered.omics.apply(lambda values: " + ".join(values))
+)[["project_id", "dataset_name", "Omics"]].rename(
+    columns={
+        "project_id": "Project",
+        "dataset_name": "Dataset",
+    }
 )
 
 st.dataframe(
@@ -151,8 +150,7 @@ if row.is_example:
 
 elif row.get("is_temporary", False):
     st.info(
-        "**Temporary uploaded dataset**  \n"
-        "Available only in this browser session."
+        "**Temporary uploaded dataset**  \n" "Available only in this browser session."
     )
 
 # -----------------------------
@@ -175,15 +173,13 @@ if row.is_example and about_dataset:
 # Dataset description
 # -----------------------------
 if not (row.is_example and about_dataset):
-    st.markdown(
-        f"""
+    st.markdown(f"""
 **Description:** {row.description}
 
 **Producing group:** {row.producing_group}
 
 **Available omics:** {", ".join(row.omics)}
-"""
-    )
+""")
 
 # -----------------------------
 # Sample count

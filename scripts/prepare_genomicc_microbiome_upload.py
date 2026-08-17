@@ -9,6 +9,7 @@ The source genus count matrix is feature-by-sample, so this script transposes it
 Only Sample_ID values shared by the merged metadata and count matrix are emitted.
 The source inputs are never modified.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,7 +17,6 @@ import json
 from pathlib import Path
 
 import pandas as pd
-
 
 APP_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_ROOT = APP_ROOT.parent / "Genomicc"
@@ -41,12 +41,16 @@ def normalize_date_column(
     raw = table[column].astype(str).str.strip()
     missing = raw.str.upper().isin({"", "NA", "N/A", "NAN", "NONE"})
     if missing.any() and not allow_missing:
-        raise ValueError(f"{label} contains {int(missing.sum())} missing {column} values")
+        raise ValueError(
+            f"{label} contains {int(missing.sum())} missing {column} values"
+        )
     parsed = pd.to_datetime(raw.mask(missing), errors="coerce")
     invalid = parsed.isna() & ~missing
     if invalid.any():
         examples = raw[invalid].drop_duplicates().head(5).tolist()
-        raise ValueError(f"{label} contains unparseable {column} values, e.g. {examples}")
+        raise ValueError(
+            f"{label} contains unparseable {column} values, e.g. {examples}"
+        )
     table[column] = parsed.dt.strftime("%Y-%m-%d")
     return missing
 
@@ -65,7 +69,9 @@ def prepare_tables(
     require_columns(clinical, set(join_keys), "Clinical table")
     require_columns(samples, {"Sample_ID", *join_keys}, "Sample table")
     if counts.shape[1] < 2:
-        raise ValueError("Genus count table must contain one feature column and sample columns")
+        raise ValueError(
+            "Genus count table must contain one feature column and sample columns"
+        )
 
     clinical_source_rows = len(clinical)
     sample_source_rows = len(samples)
@@ -73,7 +79,9 @@ def prepare_tables(
         table["pat_id"] = table["pat_id"].astype(str).str.strip()
         if table["pat_id"].eq("").any():
             raise ValueError(f"{label} contains missing pat_id values")
-        missing_dates = normalize_date_column(table, "date_stool_sample", label, allow_missing=True)
+        missing_dates = normalize_date_column(
+            table, "date_stool_sample", label, allow_missing=True
+        )
         if label == "Clinical table":
             # Rows without a stool date cannot participate in the requested join.
             clinical = clinical.loc[~missing_dates].copy()
@@ -103,14 +111,18 @@ def prepare_tables(
     feature_ids = counts[feature_column].astype(str).str.strip()
     count_sample_ids = pd.Index(counts.columns[1:].astype(str).str.strip())
     if feature_ids.eq("").any() or feature_ids.duplicated().any():
-        raise ValueError(f"Count feature IDs in {feature_column!r} must be present and unique")
+        raise ValueError(
+            f"Count feature IDs in {feature_column!r} must be present and unique"
+        )
     if count_sample_ids.has_duplicates or count_sample_ids.to_series().eq("").any():
         raise ValueError("Count matrix sample columns must be present and unique")
 
     numeric_counts = counts.iloc[:, 1:].apply(pd.to_numeric, errors="coerce")
     if numeric_counts.isna().any().any():
         bad = int(numeric_counts.isna().sum().sum())
-        raise ValueError(f"Count matrix contains {bad} missing or non-numeric abundance values")
+        raise ValueError(
+            f"Count matrix contains {bad} missing or non-numeric abundance values"
+        )
     if (numeric_counts < 0).any().any():
         raise ValueError("Count matrix contains negative abundance values")
 
@@ -118,10 +130,14 @@ def prepare_tables(
     count_ids = set(count_sample_ids)
     shared_ids = metadata_ids & count_ids
     if not shared_ids:
-        raise ValueError("No Sample_ID values overlap the sample metadata and genus count matrix")
+        raise ValueError(
+            "No Sample_ID values overlap the sample metadata and genus count matrix"
+        )
 
     # Preserve count-matrix sample order in both outputs.
-    ordered_ids = [sample_id for sample_id in count_sample_ids if sample_id in shared_ids]
+    ordered_ids = [
+        sample_id for sample_id in count_sample_ids if sample_id in shared_ids
+    ]
     matched = merged.set_index("Sample_ID").loc[ordered_ids].reset_index()
     clinical_matches = matched["_merge"].eq("both")
     if not clinical_matches.all():
@@ -175,14 +191,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--counts",
         type=Path,
-        default=DEFAULT_DATA_ROOT / "03_taxonomic_profiles" / "count_mat_genus_filtered_26-07-03.tsv",
+        default=DEFAULT_DATA_ROOT
+        / "03_taxonomic_profiles"
+        / "count_mat_genus_filtered_26-07-03.tsv",
     )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=APP_ROOT / "prepared_uploads" / "genomicc_microbiome",
     )
-    parser.add_argument("--project-id", default="GenomiCC", help="Value added to required project_id column")
+    parser.add_argument(
+        "--project-id",
+        default="GenomiCC",
+        help="Value added to required project_id column",
+    )
     return parser.parse_args()
 
 
@@ -201,7 +223,12 @@ def main() -> None:
     metadata.to_csv(metadata_path, sep="\t", index=False, na_rep="NA")
     abundance.to_csv(abundance_path, sep="\t", index=False)
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({**report, "metadata": str(metadata_path), "amplicon": str(abundance_path)}, indent=2))
+    print(
+        json.dumps(
+            {**report, "metadata": str(metadata_path), "amplicon": str(abundance_path)},
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":
