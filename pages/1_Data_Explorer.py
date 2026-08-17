@@ -1,11 +1,9 @@
 from pathlib import Path
 import html
-import re
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 from src.data.discovery import dataset_file, discover_datasets
-from src.data.example_dataset_descriptions import get_example_dataset_about
 from src.services.exports import dataframe_csv, export_filename
 
 st.set_page_config(
@@ -22,27 +20,76 @@ def read_dataset_table(path: Path) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
-def about_bullets(text: str) -> list[str]:
-    return [
-        sentence.strip()
-        for sentence in re.split(r"(?<=\.)\s+", str(text).strip())
-        if sentence.strip()
-    ]
-
-
 @st.cache_data
-def summarize_metadata_levels(df: pd.DataFrame) -> pd.DataFrame:
-    out = []
+def summarize_metadata_attributes(df: pd.DataFrame) -> pd.DataFrame:
+    rows = []
     for col in df.columns:
-        vc = df[col].dropna().astype(str).value_counts()
-        out.append(
-            {
-                "ATTRIBUTES": col,
-                "LEVELS": list(vc.index),
-                "COUNTS": list(vc.values),
-            }
+        series = df[col].dropna()
+        if series.empty:
+            rows.append(
+                {
+                    "Attribute": col,
+                    "Type": "empty",
+                    "Levels / range": "No non-missing values",
+                    "Counts / summary": "0 non-missing",
+                }
+            )
+            continue
+
+        unique_count = series.nunique()
+        non_missing = len(series)
+        numeric = pd.api.types.is_numeric_dtype(series)
+        parsed_dates = (
+            pd.to_datetime(series, errors="coerce")
+            if not numeric and "date" in col.lower()
+            else None
         )
-    return pd.DataFrame(out)
+
+        if parsed_dates is not None and parsed_dates.notna().any():
+            values = parsed_dates.dropna()
+            rows.append(
+                {
+                    "Attribute": col,
+                    "Type": "date",
+                    "Levels / range": (
+                        f"{values.min().date().isoformat()} → "
+                        f"{values.max().date().isoformat()}"
+                    ),
+                    "Counts / summary": f"{non_missing:,} non-missing values",
+                }
+            )
+        elif numeric and unique_count > 12:
+            rows.append(
+                {
+                    "Attribute": col,
+                    "Type": "numeric",
+                    "Levels / range": f"{series.min():.3g} → {series.max():.3g}",
+                    "Counts / summary": (
+                        f"median {series.median():.3g}; "
+                        f"{non_missing:,} non-missing values"
+                    ),
+                }
+            )
+        elif unique_count <= 12:
+            counts = series.astype(str).value_counts()
+            rows.append(
+                {
+                    "Attribute": col,
+                    "Type": "categorical",
+                    "Levels / range": ", ".join(counts.index),
+                    "Counts / summary": " / ".join(str(x) for x in counts.values),
+                }
+            )
+        else:
+            rows.append(
+                {
+                    "Attribute": col,
+                    "Type": "high-cardinality",
+                    "Levels / range": f"{unique_count:,} unique values",
+                    "Counts / summary": f"{non_missing:,} non-missing values",
+                }
+            )
+    return pd.DataFrame(rows)
 
 
 ROLE_DETAILS = {
@@ -212,12 +259,377 @@ def sample_summary(row: pd.Series) -> dict[str, str]:
         if "sample_id" in sample_metadata
         else "—"
     )
-    patients = (
-        f"{sample_metadata['pat_id'].dropna().nunique():,}"
-        if "pat_id" in sample_metadata
-        else "—"
-    )
+    patients = "—"
+    if "pat_id" in sample_metadata:
+        patients = f"{sample_metadata['pat_id'].dropna().nunique():,}"
+    elif "donor_id" in sample_metadata:
+        patients = f"{sample_metadata['donor_id'].dropna().nunique():,}"
+    else:
+        clinical_path = dataset_file(row, "clinical_metadata")
+        if clinical_path and clinical_path.exists():
+            clinical_metadata = read_dataset_table(clinical_path)
+            if "pat_id" in clinical_metadata:
+                patients = f"{clinical_metadata['pat_id'].dropna().nunique():,}"
     return {"samples": samples, "patients": patients}
+
+
+def safe_analysis_metadata(row: pd.Series) -> pd.DataFrame:
+    sample_path = dataset_file(row, "sample_metadata")
+    if not sample_path or not sample_path.exists():
+        return pd.DataFrame()
+
+    metadata = read_dataset_table(sample_path).copy()
+    if "sample_id" not in metadata:
+        return metadata
+    metadata["sample_id"] = metadata["sample_id"].astype(str)
+    metadata = metadata.drop_duplicates("sample_id")
+
+    clinical_path = dataset_file(row, "clinical_metadata")
+    if not clinical_path or not clinical_path.exists():
+        return metadata
+
+    clinical = read_dataset_table(clinical_path).copy()
+    if "sample_id" in clinical:
+        clinical["sample_id"] = clinical["sample_id"].astype(str)
+        if not clinical["sample_id"].duplicated().any():
+            add_cols = [
+                col
+                for col in clinical.columns
+                if col not in metadata.columns and col != "sample_id"
+            ]
+            if add_cols:
+                metadata = metadata.merge(
+                    clinical[["sample_id", *add_cols]], on="sample_id", how="left"
+                )
+
+    if "pat_id" in metadata and "pat_id" in clinical:
+        patient_cols = []
+        for col in clinical.columns:
+            if col in metadata.columns or col in {"sample_id", "pat_id"}:
+                continue
+            values_per_patient = clinical.groupby("pat_id")[col].nunique(dropna=True)
+            if values_per_patient.le(1).all():
+                patient_cols.append(col)
+        if patient_cols:
+            patient_table = clinical[["pat_id", *patient_cols]].drop_duplicates(
+                "pat_id"
+            )
+            metadata = metadata.merge(patient_table, on="pat_id", how="left")
+
+    return metadata
+
+
+def dynamic_questions(row: pd.Series) -> list[str]:
+    roles = set(row.files)
+    questions = []
+    if "microbiome" in roles:
+        questions.append("How do microbial features vary across sample groups?")
+    if "metabolomics" in roles:
+        questions.append("Which metabolite features differ across sample groups?")
+    if {"microbiome", "metabolomics"}.issubset(roles):
+        questions.append("Are microbial and metabolite patterns associated?")
+    if "clinical_metadata" in roles:
+        questions.append("Do clinical variables relate to available omics patterns?")
+    if {"rnaseq", "riboseq"}.issubset(roles):
+        questions.append(
+            "Do transcript and translation-level feature patterns move together?"
+        )
+    if "proteomics" in roles:
+        questions.append("How do protein-level features compare with other layers?")
+    if "immune_phenotype" in roles:
+        questions.append("Do metabolite features vary with immune phenotype readouts?")
+    if {"drug_response", "drug_screen", "treatment_response"} & roles:
+        questions.append("Which features are associated with treatment response?")
+    if {"candidate_genes", "validation_evidence"} & roles:
+        questions.append("Which candidate mechanisms have supporting evidence?")
+    return questions[:5] or [
+        "Which files and metadata fields are available to explore?"
+    ]
+
+
+def identifier_table(row: pd.Series) -> pd.DataFrame:
+    roles = set(row.files)
+    records = []
+    sample_level_roles = []
+    for role in roles:
+        path = dataset_file(row, role)
+        if not path or not path.exists():
+            continue
+        try:
+            table = read_dataset_table(path)
+        except Exception:
+            continue
+        if "sample_id" in table.columns:
+            sample_level_roles.append(role_label(role))
+    if sample_level_roles:
+        records.append(
+            {
+                "Identifier": "`sample_id`",
+                "Purpose": "Connects sample-level files: "
+                + ", ".join(sorted(sample_level_roles)),
+            }
+        )
+    if "clinical_metadata" in roles:
+        records.append(
+            {
+                "Identifier": "`pat_id`",
+                "Purpose": "Connects longitudinal samples or clinical records from the same patient when present.",
+            }
+        )
+    if {"drug_metadata", "single_strain_response", "validation_evidence"} & roles:
+        records.append(
+            {
+                "Identifier": "`drug_id` / `treatment_id`",
+                "Purpose": "Connects drug metadata, treatment labels, response tables, assays, and validation evidence.",
+            }
+        )
+    if {"microbiome", "taxonomy", "single_strain_response"} & roles:
+        records.append(
+            {
+                "Identifier": "Microbial feature ID",
+                "Purpose": "Connects microbial abundance features with taxonomy or strain-level records where matching IDs exist.",
+            }
+        )
+    if {"metabolomics", "metabolite_annotations"} & roles:
+        records.append(
+            {
+                "Identifier": "Metabolite feature ID",
+                "Purpose": "Connects metabolomics feature columns with metabolite annotation rows.",
+            }
+        )
+    if {"candidate_genes", "validation_evidence"} & roles:
+        records.append(
+            {
+                "Identifier": "`gene_id` / relationship IDs",
+                "Purpose": "Connects candidate genes with validation-evidence records.",
+            }
+        )
+    return pd.DataFrame(records)
+
+
+def available_analyses(row: pd.Series) -> list[dict[str, str]]:
+    roles = set(row.files)
+    analyses = []
+    if {"microbiome"} & roles:
+        analyses.extend(
+            [
+                {
+                    "Category": "Microbiome",
+                    "Analysis": "Alpha diversity",
+                    "Methods": "Shannon, Simpson, observed taxa; paired tests when metadata allow",
+                    "Outputs": "paired plot, diversity table",
+                },
+                {
+                    "Category": "Microbiome",
+                    "Analysis": "Beta diversity",
+                    "Methods": "Bray-Curtis or Jaccard PCoA",
+                    "Outputs": "ordination plot, distance matrix",
+                },
+                {
+                    "Category": "Microbiome",
+                    "Analysis": "Taxonomic composition",
+                    "Methods": "Top-N taxa by selected taxonomy level",
+                    "Outputs": "composition plot",
+                },
+            ]
+        )
+    if "metabolomics" in roles:
+        analyses.extend(
+            [
+                {
+                    "Category": "Metabolomics",
+                    "Analysis": "Global structure",
+                    "Methods": "PCA; Bray-Curtis PCoA",
+                    "Outputs": "ordination plot, feature heatmap",
+                },
+                {
+                    "Category": "Metabolomics",
+                    "Analysis": "Differential metabolites",
+                    "Methods": "paired tests with FDR when treatment/control metadata allow",
+                    "Outputs": "volcano plot, result table",
+                },
+            ]
+        )
+    if {"metabolomics", "metabolite_annotations"}.issubset(roles):
+        analyses.append(
+            {
+                "Category": "Metabolomics",
+                "Analysis": "Class enrichment",
+                "Methods": "HMDB-like category over-representation",
+                "Outputs": "enrichment plot and table",
+            }
+        )
+    if {"microbiome", "metabolomics"}.issubset(roles):
+        analyses.append(
+            {
+                "Category": "Multi-omics",
+                "Analysis": "Microbe–metabolite associations",
+                "Methods": "Spearman correlation with FDR correction",
+                "Outputs": "correlation heatmap, association network",
+            }
+        )
+    if {"single_strain_response", "microbiome"} <= roles:
+        analyses.append(
+            {
+                "Category": "Treatment effects",
+                "Analysis": "Strain vs community response",
+                "Methods": "Spearman/Pearson correlation",
+                "Outputs": "scatter plot, ranked response table",
+            }
+        )
+    if {"drug_metadata", "microbiome", "metabolomics"} <= roles:
+        analyses.append(
+            {
+                "Category": "Treatment effects",
+                "Analysis": "Drug similarity",
+                "Methods": "Tanimoto, response-vector similarity",
+                "Outputs": "similarity heatmaps and networks",
+            }
+        )
+    if {"candidate_genes", "validation_evidence"} & roles:
+        analyses.append(
+            {
+                "Category": "Mechanistic investigation",
+                "Analysis": "Candidate mechanisms",
+                "Methods": "candidate metabolite/species/gene prioritization",
+                "Outputs": "ranked tables, evidence matrix, mechanism network",
+            }
+        )
+    return analyses
+
+
+def eligible_filter_columns(metadata: pd.DataFrame) -> list[str]:
+    excluded = {"sample_id"}
+    eligible = []
+    for col in metadata.columns:
+        if col in excluded:
+            continue
+        series = metadata[col].dropna()
+        if series.empty:
+            continue
+        unique_count = series.nunique()
+        if "id" in col.lower() and unique_count > 20:
+            continue
+        if pd.api.types.is_numeric_dtype(series):
+            eligible.append(col)
+        elif "date" in col.lower():
+            eligible.append(col)
+        elif unique_count <= 30:
+            eligible.append(col)
+    return eligible
+
+
+def apply_sample_filters(
+    metadata: pd.DataFrame, selected_columns: list[str], key_prefix: str
+) -> tuple[pd.DataFrame, dict]:
+    filtered = metadata.copy()
+    active_filters = {}
+
+    for col in selected_columns:
+        series = metadata[col].dropna()
+        if series.empty:
+            continue
+
+        if pd.api.types.is_numeric_dtype(series) and series.nunique() > 12:
+            min_value = float(series.min())
+            max_value = float(series.max())
+            if min_value == max_value:
+                continue
+            selected_range = st.slider(
+                col,
+                min_value=min_value,
+                max_value=max_value,
+                value=(min_value, max_value),
+                key=f"{key_prefix}_{col}",
+            )
+            filtered = filtered[
+                filtered[col].isna()
+                | filtered[col].between(selected_range[0], selected_range[1])
+            ]
+            active_filters[col] = selected_range
+        elif "date" in col.lower():
+            dates = pd.to_datetime(series, errors="coerce").dropna()
+            if dates.empty:
+                continue
+            date_range = st.date_input(
+                col,
+                value=(dates.min().date(), dates.max().date()),
+                key=f"{key_prefix}_{col}",
+            )
+            if isinstance(date_range, tuple) and len(date_range) == 2:
+                low, high = pd.to_datetime(date_range[0]), pd.to_datetime(date_range[1])
+                parsed = pd.to_datetime(filtered[col], errors="coerce")
+                filtered = filtered[parsed.isna() | parsed.between(low, high)]
+                active_filters[col] = [str(date_range[0]), str(date_range[1])]
+        else:
+            options = sorted(series.astype(str).unique())
+            selected_values = st.multiselect(
+                col,
+                options,
+                default=options,
+                key=f"{key_prefix}_{col}",
+            )
+            if selected_values:
+                filtered = filtered[
+                    filtered[col].isna()
+                    | filtered[col].astype(str).isin(selected_values)
+                ]
+            else:
+                filtered = filtered.iloc[0:0]
+            if len(selected_values) != len(options):
+                active_filters[col] = selected_values
+
+    return filtered, active_filters
+
+
+def selected_data_summary(
+    row: pd.Series, file_records: list[dict], selected_sample_ids: set[str]
+) -> pd.DataFrame:
+    rows = []
+    selected_count = len(selected_sample_ids)
+    for record in file_records:
+        path = dataset_file(row, record["role"])
+        if not path or not path.exists():
+            continue
+        try:
+            table = read_dataset_table(path)
+        except Exception:
+            continue
+        if "sample_id" in table.columns:
+            available = set(table["sample_id"].astype(str)) & selected_sample_ids
+            rows.append(
+                {
+                    "Data layer": record["category"],
+                    "File role": record["label"],
+                    "Selected samples available": f"{len(available):,} / {selected_count:,}",
+                    "Features / attributes": max(table.shape[1] - 1, 0),
+                    "File": record["filename"],
+                }
+            )
+        else:
+            rows.append(
+                {
+                    "Data layer": record["category"],
+                    "File role": record["label"],
+                    "Selected samples available": "not sample-level",
+                    "Features / attributes": table.shape[1],
+                    "File": record["filename"],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def sample_level_ids(row: pd.Series, role: str) -> set[str]:
+    path = dataset_file(row, role)
+    if not path or not path.exists():
+        return set()
+    try:
+        table = read_dataset_table(path)
+    except Exception:
+        return set()
+    if "sample_id" not in table:
+        return set()
+    return set(table["sample_id"].astype(str))
 
 
 def ordered_categories(file_records: list[dict]) -> list[str]:
@@ -595,9 +1007,6 @@ if temporary:
 
 st.subheader("Choose a dataset")
 
-# -----------------------------
-# Filters
-# -----------------------------
 projects = ["All", *sorted(catalogue.project_id.unique())]
 c1, c2 = st.columns(2)
 project = c1.selectbox(
@@ -610,34 +1019,17 @@ project = c1.selectbox(
 )
 
 if project == "All":
-    filtered = catalogue
+    filtered = catalogue.copy()
 else:
-    filtered = catalogue[catalogue.project_id == project]
-
-omics_values = sorted({omic for values in filtered.omics for omic in values})
-omics = c2.selectbox(
-    "Omics type",
-    ["All", *omics_values],
-    help=(
-        "Choose All to view every data type, or select a specific omics type "
-        "to show only datasets that include it. For example, selecting "
-        "metabolomics shows datasets with metabolomics data."
-    ),
-)
-
-if omics != "All":
-    filtered = filtered[filtered.omics.apply(lambda values: omics in values)]
+    filtered = catalogue[catalogue.project_id == project].copy()
 
 if filtered.empty:
-    st.info("No datasets match these filters.")
+    st.info("No datasets are available for the selected project.")
     st.stop()
 
-# -----------------------------
-# Dataset selection
-# -----------------------------
 dataset_lookup = filtered.set_index("dataset_id")
 
-dataset_id = st.selectbox(
+dataset_id = c2.selectbox(
     "Dataset",
     filtered.dataset_id,
     format_func=lambda dataset_id: dataset_lookup.loc[dataset_id, "dataset_name"],
@@ -649,58 +1041,50 @@ dataset_id = st.selectbox(
 
 row = dataset_lookup.loc[dataset_id]
 
-# -----------------------------
-# Dataset status notes
-# -----------------------------
 if row.get("is_temporary", False):
     st.info(
         "**Temporary uploaded dataset**  \n" "Available only in this browser session."
     )
 
 file_records = dataset_file_records(row)
+analysis_metadata = safe_analysis_metadata(row)
 summary = sample_summary(row)
-
-# -----------------------------
-# Example dataset context
-# -----------------------------
-about_dataset = get_example_dataset_about(dataset_id)
+sampling_stages = (
+    analysis_metadata["sampling_stage"].dropna().nunique()
+    if "sampling_stage" in analysis_metadata
+    else None
+)
 
 st.markdown(f"### {row.dataset_name}")
+st.caption(
+    f"{row.project_id}" + (f" · {row.producing_group}" if row.producing_group else "")
+)
 
-if about_dataset:
-    with st.container(border=True):
-        st.markdown("**About this dataset**")
-        st.markdown(f"**Description:** {row.description}")
-        for bullet in about_bullets(str(about_dataset["about"])):
-            st.markdown(f"- {bullet}")
-        st.markdown(f"**Common identifier:** {about_dataset['common_identifier']}")
-        st.markdown(f"**Producing group:** {row.producing_group}")
-        st.markdown(f"**Available omics:** {', '.join(row.omics)}")
-else:
-    st.markdown(f"""
-**Description:** {row.description}
-
-**Producing group:** {row.producing_group}
-
-**Available omics:** {", ".join(row.omics)}
-""")
-
-# -----------------------------
-# Compact dataset summary
-# -----------------------------
-st.subheader("Dataset summary")
-metric_cols = st.columns(4)
+metric_cols = st.columns(5)
 metric_cols[0].metric("Biological samples", summary["samples"])
-metric_cols[1].metric("Patients", summary["patients"])
+metric_cols[1].metric("Patients / donors", summary["patients"])
 metric_cols[2].metric("Data types", len(row.omics))
 metric_cols[3].metric("Files", len(row.files))
+metric_cols[4].metric(
+    "Sampling stages",
+    f"{sampling_stages:,}" if sampling_stages else "—",
+)
 
 if row.get("sample_type"):
     st.caption("Biological material: " + " · ".join(row.sample_type))
+if row.omics:
+    st.caption("Available data types: " + " · ".join(row.omics))
 
-# -----------------------------
-# Dataset structure
-# -----------------------------
+with st.expander("About this dataset", expanded=False):
+    st.info(str(row.description))
+    st.markdown("**Example questions**")
+    for question in dynamic_questions(row):
+        st.markdown(f"- {question}")
+    st.caption(
+        "This is a minimal demonstration dataset and may not contain every data type "
+        "planned by the project."
+    )
+
 st.subheader("Dataset structure")
 st.caption(
     "Files are grouped by data type. Dimensions describe the most likely unit "
@@ -708,17 +1092,39 @@ st.caption(
 )
 render_dataset_structure(row.dataset_name, file_records)
 
-# -----------------------------
-# File preview
-# -----------------------------
-st.subheader("File preview")
+with st.expander("Common identifiers", expanded=False):
+    identifiers = identifier_table(row)
+    if identifiers.empty:
+        st.write("Common identifier: Not determined from the available example files.")
+    else:
+        st.dataframe(identifiers, width="stretch", hide_index=True)
+
+st.subheader("Available analyses")
+analyses = available_analyses(row)
+if analyses:
+    analysis_cols = st.columns(3)
+    for idx, item in enumerate(analyses):
+        with analysis_cols[idx % 3].container(border=True):
+            st.caption(item["Category"])
+            st.markdown(f"**{item['Analysis']}**")
+            st.write(item["Methods"])
+            st.caption(f"Output: {item['Outputs']}")
+else:
+    st.info("No analysis template is currently mapped to this file combination.")
+
+st.subheader("Explore this dataset")
+st.markdown("**1. Inspect files**")
 role_options = [record["role"] for record in file_records]
+if not role_options:
+    st.warning("No files are registered for this dataset.")
+    st.stop()
+
 role_lookup = {record["role"]: record for record in file_records}
 role = st.selectbox(
-    "Preview file role",
+    "Select a file to inspect",
     role_options,
     format_func=lambda role: (
-        f"{role_lookup[role]['category']} · {role_lookup[role]['label']} ({role})"
+        f"{role_lookup[role]['category']} · {role_lookup[role]['label']}"
     ),
     help=("Choose one file from the dataset structure above to preview and download."),
 )
@@ -727,12 +1133,16 @@ path = dataset_file(row, role)
 
 if path and path.exists():
     full_data = read_dataset_table(path)
-    data = full_data.head(30)
+    selected_record = role_lookup[role]
+    context_cols = st.columns(3)
+    context_cols[0].metric("Role", selected_record["label"])
+    context_cols[1].metric("File", selected_record["filename"])
+    context_cols[2].metric("Dimensions", selected_record["dimensions"])
 
-    st.caption("Preview limited to 30 rows.")
+    st.caption("Preview limited to 20 rows.")
 
     st.dataframe(
-        data,
+        full_data.head(20),
         width="stretch",
         hide_index=True,
     )
@@ -749,16 +1159,90 @@ if path and path.exists():
         mime="text/csv",
     )
 
-    if role in {"sample_metadata", "clinical_metadata"}:
-        st.subheader("Metadata attribute levels")
-        st.caption(
-            "Levels and counts are calculated from the full selected metadata table."
-        )
-        st.dataframe(
-            summarize_metadata_levels(full_data),
-            width="stretch",
-            hide_index=True,
-        )
-
 else:
     st.warning("The selected file is listed in metadata but is unavailable.")
+
+st.markdown("**2. Metadata summary**")
+if analysis_metadata.empty:
+    st.info("No sample-level metadata file is available for this dataset.")
+else:
+    st.caption(
+        "Attribute levels and ranges are calculated from sample-level metadata, "
+        "with safely linkable clinical metadata added when available."
+    )
+    st.dataframe(
+        summarize_metadata_attributes(analysis_metadata),
+        width="stretch",
+        hide_index=True,
+    )
+
+st.markdown("**3. Filter samples for analysis**")
+if analysis_metadata.empty or "sample_id" not in analysis_metadata:
+    filtered_metadata = analysis_metadata
+    selected_sample_ids = set()
+    active_filters = {}
+    st.info("Sample filtering requires a sample-level metadata table with `sample_id`.")
+else:
+    eligible_columns = eligible_filter_columns(analysis_metadata)
+    filter_fields_key = f"filter_fields_{dataset_id}"
+    reset_col, _ = st.columns([1, 5])
+    if reset_col.button("Reset filters", key=f"reset_filters_{dataset_id}"):
+        st.session_state[filter_fields_key] = []
+
+    selected_filter_columns = st.multiselect(
+        "Metadata fields",
+        eligible_columns,
+        key=filter_fields_key,
+        help=(
+            "Select metadata fields to build an analysis cohort. Filters are combined "
+            "with AND across fields and OR within categorical field values."
+        ),
+    )
+    filtered_metadata, active_filters = apply_sample_filters(
+        analysis_metadata,
+        selected_filter_columns,
+        f"sample_filter_{dataset_id}",
+    )
+    selected_sample_ids = set(filtered_metadata["sample_id"].astype(str))
+
+    st.info(
+        f"Selected cohort: {len(selected_sample_ids):,} of "
+        f"{analysis_metadata['sample_id'].nunique():,} biological samples."
+    )
+
+st.session_state["selected_project_id"] = row.project_id
+st.session_state["selected_dataset_id"] = dataset_id
+st.session_state["selected_sample_ids"] = sorted(selected_sample_ids)
+st.session_state["active_sample_filters"] = active_filters
+
+st.markdown("**4. Data selected for analysis**")
+if selected_sample_ids:
+    st.dataframe(
+        selected_data_summary(row, file_records, selected_sample_ids),
+        width="stretch",
+        hide_index=True,
+    )
+
+    sample_level_layers = {}
+    for file_role in row.files:
+        ids = sample_level_ids(row, file_role)
+        if ids:
+            sample_level_layers[role_label(file_role)] = ids & selected_sample_ids
+    if len(sample_level_layers) >= 2:
+        shared_ids = set.intersection(*sample_level_layers.values())
+        st.caption(
+            f"{len(shared_ids):,} selected samples are shared across all "
+            f"{len(sample_level_layers)} sample-level files."
+        )
+else:
+    st.info("No samples are currently selected for analysis.")
+
+with st.expander("References & visual resources", expanded=False):
+    st.write(
+        "The Data Explorer schema view is generated dynamically from repository "
+        "dataset metadata and rendered with app-local HTML/CSS."
+    )
+    st.write(
+        "No third-party static visual assets are used in this Data Explorer "
+        "visualization."
+    )

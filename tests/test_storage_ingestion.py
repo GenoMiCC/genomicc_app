@@ -25,7 +25,9 @@ def test_p1_compatibility_loaders():
     samples = load_table("samples")
     micro = load_matrix("microbiome")
     assert len(samples) == 232
-    assert samples.sample_id.str.startswith("example_").all()
+    assert samples.sample_id.is_unique
+    assert samples.sample_id.str.startswith(("example_", "P1_PAT")).all()
+    assert samples.sample_id.str.startswith("P1_PAT").any()
     assert {"sample_id", "feature_id", "value"}.issubset(micro)
 
 

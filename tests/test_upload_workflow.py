@@ -174,15 +174,15 @@ def test_at_least_one_omics_table_is_required():
 def test_navigation_titles_are_explicitly_capitalized():
     source = Path("app.py").read_text()
     expected = [
-        "App",
-        "Overview",
+        "Home",
+        "Data Explorer",
+        "Upload & Explore",
         "Microbiome",
         "Metabolomics",
         "Treatment Effects",
         "Drug Response Integration",
         "Multi-Omics Integration",
-        "Data Explorer",
-        "Upload & Explore",
     ]
     assert all(f'title="{title}"' in source for title in expected)
-    assert Path("pages/8_Upload_And_Explore.py").exists()
+    assert 'title="Overview"' not in source
+    assert Path("pages/2_Upload_And_Explore.py").exists()

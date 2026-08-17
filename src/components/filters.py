@@ -29,6 +29,10 @@ def global_filters() -> dict[str, list[str]]:
 
 def filtered_metadata(filters: dict[str, list[str]]) -> pd.DataFrame:
     d = load_table("samples")
+    selected_sample_ids = st.session_state.get("selected_sample_ids")
+    selected_dataset_id = st.session_state.get("selected_dataset_id")
+    if selected_dataset_id == "example_P1_001" and selected_sample_ids:
+        d = d[d["sample_id"].astype(str).isin(selected_sample_ids)]
     for col, values in filters.items():
         if col in d and values:
             d = d[d[col].isin(values)]
