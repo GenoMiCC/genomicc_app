@@ -306,11 +306,20 @@ def persist_temporary_dataset(
             filename = f"{role}.csv"
             table.to_csv(root / filename, index=False)
         files[role] = filename
-    omics = [
-        role
-        for role in ("microbiome", *UPLOAD_OMICS_ROLES)
-        if role in validated["tables"]
-    ]
+    non_omics_roles = {
+        "sample_metadata",
+        "clinical_metadata",
+        "taxonomy",
+        "metabolite_annotations",
+        "drug_metadata",
+        "candidate_genes",
+        "validation_evidence",
+        "species_assays",
+        "enzyme_assays",
+        "animals",
+        "animal_measurements",
+    }
+    omics = [role for role in validated["tables"] if role not in non_omics_roles]
     metadata = {
         "dataset_id": dataset_id,
         "dataset_name": dataset_name,
@@ -338,14 +347,49 @@ def read_dataset_metadata(data: bytes) -> dict:
 
 
 def load_example_upload_bundle() -> dict[str, pd.DataFrame]:
-    """Load the small, fully linked example shown by default in the upload page."""
+    """Load or build the legacy small, fully linked upload-test bundle."""
+    if all((EXAMPLE_DIR / filename).exists() for filename in EXAMPLE_FILES.values()):
+        return {
+            role: pd.read_csv(EXAMPLE_DIR / filename)
+            for role, filename in EXAMPLE_FILES.items()
+        }
+
+    sample_ids = [f"UPLOAD_S{i}" for i in range(1, 7)]
+    sample_metadata = pd.DataFrame(
+        {
+            "sample_id": sample_ids,
+            "project_id": ["P1"] * 6,
+            "donor_id": [f"D{(i // 2) + 1}" for i in range(6)],
+            "treatment": ["DMSO"] * 3 + ["example_treatment"] * 3,
+            "control_type": ["DMSO"] * 3 + [""] * 3,
+            "pair_id": [f"PAIR{i}" for i in range(1, 7)],
+        }
+    )
+    bundle = {"sample_metadata": sample_metadata}
+    for role in ["amplicon", "wgs", "metabolomics", "proteomics"]:
+        bundle[role] = pd.DataFrame(
+            {
+                "sample_id": sample_ids,
+                **{
+                    f"{role}_feature_{i}": [float(i + j) for j in range(6)]
+                    for i in range(1, 9)
+                },
+            }
+        )
+    return bundle
+
+
+def _template_bytes() -> dict[str, bytes]:
+    if all((EXAMPLE_DIR / filename).exists() for filename in EXAMPLE_FILES.values()):
+        return {
+            filename: (EXAMPLE_DIR / filename).read_bytes()
+            for filename in EXAMPLE_FILES.values()
+        }
+    bundle = load_example_upload_bundle()
     return {
-        role: pd.read_csv(EXAMPLE_DIR / filename)
-        for role, filename in EXAMPLE_FILES.items()
+        EXAMPLE_FILES[role]: table.to_csv(index=False).encode("utf-8")
+        for role, table in bundle.items()
     }
 
 
-TEMPLATES = {
-    filename: (EXAMPLE_DIR / filename).read_bytes()
-    for filename in EXAMPLE_FILES.values()
-}
+TEMPLATES = _template_bytes()

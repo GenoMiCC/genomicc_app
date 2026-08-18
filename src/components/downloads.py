@@ -11,6 +11,7 @@ from src.services.exports import (
     figure_static,
     matrix_csv,
     metadata_yaml,
+    preferred_figure_export,
 )
 from src.visualization.network_plots import graphml_bytes
 
@@ -27,90 +28,95 @@ def download_results(
     parameters: dict | None = None,
     key: str = "download",
 ) -> None:
-    st.markdown("**Download results**")
-    buttons = []
-    static_available = True
+    format_name, dpi = preferred_figure_export()
+    primary = []
     if figure is not None:
-        buttons.append(
+        primary.append(
             (
                 "Interactive figure",
                 figure_html(figure),
                 export_filename(dataset_id, analysis, selection, "html"),
                 "text/html",
+                "interactive",
             )
         )
-        png = figure_static(figure, "png")
-        static_available = png is not None
-        if png is not None:
-            buttons.append(
-                (
-                    "PNG figure",
-                    png,
-                    export_filename(dataset_id, analysis, selection, "png"),
-                    "image/png",
-                )
-            )
-        svg = figure_static(figure, "svg")
-        if svg is not None:
-            buttons.append(
-                (
-                    "SVG figure",
-                    svg,
-                    export_filename(dataset_id, analysis, selection, "svg"),
-                    "image/svg+xml",
-                )
-            )
     if displayed is not None:
-        buttons.append(
+        primary.append(
             (
-                "Displayed results",
+                "Results CSV",
                 dataframe_csv(displayed),
                 export_filename(dataset_id, analysis, selection, "csv"),
                 "text/csv",
+                "results",
             )
         )
+    if parameters is not None:
+        primary.append(
+            (
+                "Parameters YAML",
+                metadata_yaml(parameters),
+                export_filename(
+                    dataset_id, analysis, f"{selection or 'all'}_parameters", "yaml"
+                ),
+                "application/x-yaml",
+                "parameters",
+            )
+        )
+    if figure is not None:
+        static = figure_static(
+            figure,
+            format_name,
+            scale=max(1, dpi // 150) if format_name in {"png", "tiff"} else 1,
+            dpi=dpi,
+        )
+        if static is not None:
+            primary.append(
+                (
+                    f"Figure export ({format_name.upper()})",
+                    static,
+                    export_filename(dataset_id, analysis, selection, format_name),
+                    {
+                        "png": "image/png",
+                        "svg": "image/svg+xml",
+                        "pdf": "application/pdf",
+                        "tiff": "image/tiff",
+                    }[format_name],
+                    "figure_export",
+                )
+            )
+    if primary:
+        cols = st.columns(len(primary))
+        for column, (label, data, name, mime, suffix) in zip(cols, primary):
+            column.download_button(label, data, name, mime, key=f"{key}_{suffix}")
+
+    additional = []
     if full is not None and (displayed is None or not full.equals(displayed)):
-        buttons.append(
+        additional.append(
             (
                 "Full results",
                 dataframe_csv(full),
                 export_filename(
                     dataset_id, analysis, f"{selection or 'all'}_full", "csv"
                 ),
-                "text/csv",
             )
         )
     if matrix is not None:
-        buttons.append(
+        additional.append(
             (
                 "Numeric matrix",
                 matrix_csv(matrix),
                 export_filename(
                     dataset_id, analysis, f"{selection or 'all'}_matrix", "csv"
                 ),
-                "text/csv",
             )
         )
-    if parameters is not None:
-        buttons.append(
-            (
-                "Parameters",
-                metadata_yaml(parameters),
-                export_filename(
-                    dataset_id, analysis, f"{selection or 'all'}_parameters", "yaml"
-                ),
-                "application/x-yaml",
+    if additional:
+        st.caption("Additional outputs")
+        cols = st.columns(min(4, len(additional)))
+        for i, (label, data, name) in enumerate(additional):
+            cols[i % len(cols)].download_button(
+                label, data, name, "text/csv", key=f"{key}_{name}"
             )
-        )
-    cols = st.columns(min(4, max(1, len(buttons))))
-    for i, (label, data, name, mime) in enumerate(buttons):
-        cols[i % len(cols)].download_button(
-            label, data, name, mime, key=f"{key}_{name}"
-        )
-    if figure is not None and not static_available:
-        st.caption(
-            "Use the Plotly camera control for PNG, or download interactive HTML. Server-side PNG/SVG requires the optional Kaleido renderer."
-        )
 
 
 def download_network(

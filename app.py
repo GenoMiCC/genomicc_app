@@ -4,7 +4,9 @@ import streamlit as st
 
 pages = {
     "HOME": [
-        st.Page("pages/0_Homepage.py", title="Home", icon="🧬", default=True),
+        st.Page(
+            "pages/0_Homepage.py", title="Home", icon=":material/home:", default=True
+        ),
     ],
     "DATA": [
         st.Page("pages/1_Data_Explorer.py", title="Data Explorer", icon="🔎"),
@@ -26,4 +28,49 @@ pages = {
         ),
     ],
 }
-st.navigation(pages).run()
+page = st.navigation(pages)
+
+with st.sidebar:
+    with st.expander("Figure export", expanded=False):
+        st.selectbox(
+            "Figure format",
+            ["PNG", "SVG", "PDF", "TIFF"],
+            key="figure_export_format",
+            help="Preferred format for downloadable static figures.",
+        )
+        st.selectbox(
+            "Resolution",
+            [300, 600],
+            format_func=lambda dpi: f"{dpi} DPI",
+            key="figure_export_dpi",
+            help="Raster export resolution. DPI does not affect SVG or PDF.",
+        )
+    st.divider()
+    has_upload_workspace = bool(st.session_state.get("upload_workspace"))
+    if st.button(
+        "Clear uploaded dataset",
+        disabled=not has_upload_workspace,
+        help="Clear the current session-scoped uploaded dataset workspace.",
+    ):
+        active_dataset_id = st.session_state.get("active_temporary_dataset_id")
+        if active_dataset_id:
+            st.session_state["temporary_datasets"] = [
+                dataset
+                for dataset in st.session_state.get("temporary_datasets", [])
+                if dataset.get("dataset_id") != active_dataset_id
+            ]
+        for key in [
+            "upload_workspace",
+            "uploaded_files",
+            "file_role_mapping",
+            "identifier_mapping",
+            "active_sample_filters",
+            "selected_sample_ids",
+            "active_temporary_dataset_id",
+            "registered_temporary_datasets",
+            "upload_filter_fields",
+        ]:
+            st.session_state.pop(key, None)
+        st.rerun()
+
+page.run()

@@ -20,9 +20,9 @@ def _supports(record: dict, required_omics: set[str]) -> bool:
 def analysis_dataset_selector(required_omics: set[str], key: str) -> dict:
     """Select P1 or a compatible temporary upload for an analysis page."""
     catalogue = discover_datasets()
-    p1 = catalogue[catalogue.dataset_id == "example_P1_001"].to_dict("records")
+    examples = catalogue[catalogue.is_example == True].to_dict("records")
     temporary = st.session_state.get("temporary_datasets", [])
-    candidates = [*p1, *temporary]
+    candidates = [*examples, *temporary]
     candidates = [d for d in candidates if _supports(d, required_omics)]
     if not candidates:
         st.info(f"No dataset with {', '.join(sorted(required_omics))} is available.")

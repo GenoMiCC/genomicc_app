@@ -70,9 +70,29 @@ def figure_static(
     width: int = 1400,
     height: int = 900,
     scale: int = 2,
+    dpi: int = 300,
 ) -> bytes | None:
     """Return static figure bytes when Plotly's optional renderer is available."""
     try:
+        if format.lower() == "tiff":
+            from PIL import Image
+
+            png = figure.to_image(format="png", width=width, height=height, scale=scale)
+            image = Image.open(BytesIO(png))
+            output = BytesIO()
+            image.save(output, format="TIFF", dpi=(dpi, dpi))
+            return output.getvalue()
         return figure.to_image(format=format, width=width, height=height, scale=scale)
     except Exception:
         return None
+
+
+def preferred_figure_export() -> tuple[str, int]:
+    """Read the app-wide static figure export preferences."""
+    # Import lazily so this service remains usable outside Streamlit tests.
+    import streamlit as st
+
+    return (
+        str(st.session_state.get("figure_export_format", "PNG")).lower(),
+        int(st.session_state.get("figure_export_dpi", 300)),
+    )
