@@ -7,7 +7,6 @@ import streamlit as st
 from src.services.exports import (
     dataframe_csv,
     export_filename,
-    figure_html,
     figure_static,
     matrix_csv,
     metadata_yaml,
@@ -30,16 +29,6 @@ def download_results(
 ) -> None:
     format_name, dpi = preferred_figure_export()
     primary = []
-    if figure is not None:
-        primary.append(
-            (
-                "Interactive figure",
-                figure_html(figure),
-                export_filename(dataset_id, analysis, selection, "html"),
-                "text/html",
-                "interactive",
-            )
-        )
     if displayed is not None:
         primary.append(
             (
@@ -90,16 +79,6 @@ def download_results(
             column.download_button(label, data, name, mime, key=f"{key}_{suffix}")
 
     additional = []
-    if full is not None and (displayed is None or not full.equals(displayed)):
-        additional.append(
-            (
-                "Full results",
-                dataframe_csv(full),
-                export_filename(
-                    dataset_id, analysis, f"{selection or 'all'}_full", "csv"
-                ),
-            )
-        )
     if matrix is not None:
         additional.append(
             (

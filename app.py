@@ -30,6 +30,32 @@ pages = {
 }
 page = st.navigation(pages)
 
+st.markdown(
+    """
+    <style>
+    div[data-testid="stDownloadButton"] > button,
+    div.stDownloadButton > button {
+        background-color: #e0f2fe;
+        border-color: #7dd3fc;
+        color: #075985;
+    }
+    div[data-testid="stDownloadButton"] > button:hover,
+    div.stDownloadButton > button:hover {
+        background-color: #bae6fd;
+        border-color: #38bdf8;
+        color: #075985;
+    }
+    div[data-testid="stDownloadButton"] > button:focus,
+    div.stDownloadButton > button:focus {
+        box-shadow: 0 0 0 0.12rem rgba(56, 189, 248, 0.35);
+        border-color: #38bdf8;
+        color: #075985;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 with st.sidebar:
     with st.expander("Figure export", expanded=False):
         st.selectbox(
