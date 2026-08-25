@@ -21,9 +21,8 @@ from src.visualization.common import heatmap
 from src.visualization.network_plots import matrix_network, matrix_network_tables
 from src.services.exports import build_analysis_metadata
 
-st.set_page_config(page_title="Treatment Effects", layout="wide")
 st.title("Treatment Effects")
-dataset = analysis_dataset_selector({"microbiome"}, "treatment_dataset")
+dataset = analysis_dataset_selector({"microbiome", "drug_response"}, "treatment_dataset")
 if dataset.get("is_temporary"):
     st.info(
         "Treatment Effects is unavailable for this temporary dataset. It requires treatment/control metadata plus a compatible single-strain response table. The upload remains available for Microbiome exploration."

@@ -27,7 +27,6 @@ from src.data.ingestion import (
     validate_upload_bundle,
 )
 
-st.set_page_config(page_title="Upload & Explore", layout="wide")
 st.title("Upload & Explore")
 st.caption("Add processed data to the portal")
 
@@ -607,7 +606,7 @@ def render_preview_tab(role: str, filename: str, df: pd.DataFrame):
     with st.expander("Preview first 10 rows"):
         st.dataframe(
             df.head(10),
-            width="stretch",
+            use_container_width=True,
             hide_index=True,
         )
 
@@ -920,7 +919,7 @@ if validated_tables:
     feature_summary = feature_mapping_summary(validated_tables)
     if not feature_summary.empty:
         st.markdown("**Feature-level connections**")
-        st.dataframe(feature_summary, width="stretch", hide_index=True)
+        st.dataframe(feature_summary, use_container_width=True, hide_index=True)
 
     file_records = records_from_tables(validated_tables, filenames)
     st.subheader("Dataset structure")
@@ -946,7 +945,7 @@ if validated_tables:
     else:
         st.dataframe(
             summarize_metadata_attributes(analysis_metadata),
-            width="stretch",
+            use_container_width=True,
             hide_index=True,
         )
 

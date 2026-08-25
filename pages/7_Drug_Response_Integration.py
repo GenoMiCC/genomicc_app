@@ -36,10 +36,9 @@ from src.visualization.mechanism_plots import candidate_flow
 from src.visualization.validation_plots import evidence_matrix, time_course
 from src.services.exports import build_analysis_metadata
 
-st.set_page_config(page_title="Drug Response Integration", layout="wide")
 st.title("Drug Response Integration")
 dataset = analysis_dataset_selector(
-    {"microbiome", "metabolomics"}, "drug_response_dataset"
+    {"microbiome", "metabolomics", "drug_response"}, "drug_response_dataset"
 )
 if dataset.get("is_temporary"):
     st.info(
@@ -125,7 +124,7 @@ if analysis == "Structure & community":
             hover_data=["drug_1", "drug_2", "n_donors"],
             trendline="ols",
         )
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, use_container_width=True)
     with st.expander("How to read this plot"):
         st.write(
             "Tanimoto values nearer 1 indicate more similar synthetic fingerprints. Bray–Curtis is 0 for identical communities and approaches 1 as they differ. Drug pairs reuse drugs and are not independent."
@@ -139,7 +138,7 @@ if analysis == "Structure & community":
                 "fingerprints": "deterministic synthetic demo",
             }
         )
-        st.dataframe(summary, width="stretch", hide_index=True)
+        st.dataframe(summary, use_container_width=True, hide_index=True)
     download_results(
         dataset_id="example_P1_001",
         analysis="structure_community",
@@ -172,15 +171,15 @@ elif analysis == "Donor variability":
     sort = "sd_bray_curtis" if metric == "Bray-Curtis" else "sd_delta_shannon"
     shown = variability.nlargest(top, sort)
     fig = donor_variability_plot(shown, metric)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, use_container_width=True)
     st.info(
         "Shannon variability describes alpha-diversity response. Bray–Curtis variability describes community-composition response; these are distinct concepts."
     )
     with st.expander("Show statistical details"):
         st.dataframe(
-            responses[responses.drug.isin(shown.drug)], width="stretch", hide_index=True
+            responses[responses.drug.isin(shown.drug)], use_container_width=True, hide_index=True
         )
-        st.dataframe(shown, width="stretch", hide_index=True)
+        st.dataframe(shown, use_container_width=True, hide_index=True)
     download_results(
         dataset_id="example_P1_001",
         analysis="donor_variability",
@@ -220,12 +219,12 @@ elif analysis in {
             orientation="h",
             hover_data=["fdr", "n_significant", "n_background"],
         )
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
         st.caption(
             "Increased and decreased metabolites are enriched separately. Demo annotations are synthetic and are not actual HMDB records."
         )
         with st.expander("Show statistical details"):
-            st.dataframe(d, width="stretch", hide_index=True)
+            st.dataframe(d, use_container_width=True, hide_index=True)
         enrichment_matrix = enrichment.pivot_table(
             index=["category", "direction"], columns="drug", values=value, fill_value=0
         )
@@ -266,8 +265,8 @@ elif analysis in {
             color_continuous_scale="Viridis",
             title="Clustered enrichment profile",
         )
-        st.plotly_chart(fig, width="stretch")
-        st.dataframe(assignments, width="stretch", hide_index=True)
+        st.plotly_chart(fig, use_container_width=True)
+        st.dataframe(assignments, use_container_width=True, hide_index=True)
         download_results(
             dataset_id="example_P1_001",
             analysis="drug_clustering",
@@ -307,7 +306,7 @@ elif analysis in {
             size="n_drugs",
             color="median_enrichment",
         )
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
         st.caption("Exploratory summary using synthetic broad mechanism metadata.")
         download_results(
             dataset_id="example_P1_001",
@@ -331,12 +330,12 @@ elif analysis == "Candidate biotransformation":
     )
     candidates = candidate_correlations(met, meta, ann, drug, method)
     fig = ranked_associations(candidates)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, use_container_width=True)
     st.warning(
         "Correlation alone does not demonstrate biotransformation. Candidate annotations do not prove product identity."
     )
     with st.expander("Show statistical details"):
-        st.dataframe(candidates, width="stretch", hide_index=True)
+        st.dataframe(candidates, use_container_width=True, hide_index=True)
     download_results(
         dataset_id="example_P1_001",
         analysis="candidate_metabolites",
@@ -380,13 +379,13 @@ elif analysis in {"Candidate microbes", "Candidate genes"}:
         fig = ranked_associations(top, "species")
         flow_selected = associations[associations.rho.abs() > 0.3]
         flow = candidate_flow(drug, metabolite, flow_selected)
-        st.plotly_chart(fig, width="stretch")
-        st.plotly_chart(flow, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(flow, use_container_width=True)
         st.warning(
             "Species–metabolite correlation does not establish that a species produces the metabolite."
         )
         with st.expander("Show statistical details"):
-            st.dataframe(associations, width="stretch", hide_index=True)
+            st.dataframe(associations, use_container_width=True, hide_index=True)
         nodes = pd.DataFrame(
             [
                 {"node_id": drug, "node_type": "drug"},
@@ -441,7 +440,7 @@ elif analysis in {"Candidate microbes", "Candidate genes"}:
         question("Do associated species contain precomputed candidate enzyme homologs?")
         genes = load_table("candidate_genes")
         ranked = candidate_gene_table(genes, associations)
-        st.dataframe(ranked, width="stretch", hide_index=True)
+        st.dataframe(ranked, use_container_width=True, hide_index=True)
         st.warning(
             "Sequence homology supports prioritization but does not establish enzyme activity."
         )
@@ -475,7 +474,7 @@ elif analysis == "Evidence ladder":
     validate_evidence_status(evidence)
     e = evidence[evidence.drug_id == drug]
     fig = evidence_matrix(e)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig, use_container_width=True)
     download_results(
         dataset_id="example_P1_001",
         analysis="candidate_evidence",
@@ -507,9 +506,9 @@ elif analysis == "Single-species assay":
         )
         fig = time_course(assays, value)
         summary = time_course_summary(assays, [value])
-        st.plotly_chart(fig, width="stretch")
+        st.plotly_chart(fig, use_container_width=True)
         with st.expander("Show summaries"):
-            st.dataframe(summary, width="stretch", hide_index=True)
+            st.dataframe(summary, use_container_width=True, hide_index=True)
         download_results(
             dataset_id="example_P1_001",
             analysis="single_species_time_course",

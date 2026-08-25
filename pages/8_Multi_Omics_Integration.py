@@ -17,7 +17,6 @@ from src.data.loaders import (
 from src.visualization.network_plots import matrix_network, matrix_network_tables
 from src.services.exports import build_analysis_metadata
 
-st.set_page_config(page_title="Multi-Omics Integration", layout="wide")
 st.title("Multi-Omics Integration")
 dataset = analysis_dataset_selector({"microbiome", "metabolomics"}, "multi_dataset")
 dataset_id = dataset["dataset_id"]

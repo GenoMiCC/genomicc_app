@@ -4,20 +4,39 @@ import streamlit as st
 from src.data.loaders import load_table
 
 
-def global_filters() -> dict[str, list[str]]:
-    samples = load_table("samples")
+def global_filters(
+    samples: pd.DataFrame | None = None,
+    omics_options: list[str] | None = None,
+) -> dict[str, list[str]]:
+    samples = load_table("samples") if samples is None else samples
     projects = load_table("projects")
     experiments = load_table("experiments")
     st.sidebar.header("Global filters")
-    choices = {
-        "project_id": projects.project_id.tolist(),
-        "experiment_id": experiments.experiment_id.tolist(),
-        "donor_id": sorted(samples.donor_id.dropna().unique()),
-        "treatment_id": sorted(samples.treatment_id.dropna().unique()),
-        "control_type": sorted(samples.control_type.dropna().unique()),
-        "time_point": sorted(samples.time_point.dropna().unique()),
-        "omics_type": load_table("omics_datasets").omics_type.tolist(),
-    }
+    choices = {}
+    if "project_id" in projects:
+        choices["project_id"] = projects.project_id.tolist()
+    if "experiment_id" in experiments:
+        choices["experiment_id"] = experiments.experiment_id.tolist()
+    for column in (
+        "donor_id",
+        "patient_id",
+        "sample_type",
+        "treatment_group",
+        "treatment_status",
+        "treatment_id",
+        "control_type",
+        "time_point",
+    ):
+        if column in samples:
+            values = sorted(samples[column].dropna().astype(str).unique())
+            if values:
+                choices[column] = values
+    if omics_options is not None:
+        choices["omics_type"] = omics_options
+    else:
+        omics = load_table("omics_datasets")
+        if "omics_type" in omics:
+            choices["omics_type"] = omics.omics_type.tolist()
     selected = {}
     for key, options in choices.items():
         selected[key] = st.sidebar.multiselect(
@@ -27,11 +46,15 @@ def global_filters() -> dict[str, list[str]]:
     return selected
 
 
-def filtered_metadata(filters: dict[str, list[str]]) -> pd.DataFrame:
-    d = load_table("samples")
+def filtered_metadata(
+    filters: dict[str, list[str]],
+    metadata: pd.DataFrame | None = None,
+    dataset_id: str | None = None,
+) -> pd.DataFrame:
+    d = load_table("samples") if metadata is None else metadata.copy()
     selected_sample_ids = st.session_state.get("selected_sample_ids")
-    selected_dataset_id = st.session_state.get("selected_dataset_id")
-    if selected_dataset_id == "example_P1_001" and selected_sample_ids:
+    selected_dataset_id = dataset_id or st.session_state.get("selected_dataset_id")
+    if selected_dataset_id and selected_sample_ids and "sample_id" in d:
         d = d[d["sample_id"].astype(str).isin(selected_sample_ids)]
     for col, values in filters.items():
         if col in d and values:

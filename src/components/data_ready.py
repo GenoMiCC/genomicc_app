@@ -125,7 +125,7 @@ def render_data_ready_table(rows: pd.DataFrame) -> None:
         return
     st.dataframe(
         style_data_ready_rows(rows),
-        width="stretch",
+        use_container_width=True,
         hide_index=True,
     )
 

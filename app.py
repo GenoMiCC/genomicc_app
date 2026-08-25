@@ -1,6 +1,11 @@
 """Top-level sectioned navigation for the GenoMiCC Streamlit portal."""
 
 import streamlit as st
+from src.components.dataframe_formatting import apply_global_dataframe_formatting
+from src.config import PROJECT_NAME
+
+st.set_page_config(page_title=PROJECT_NAME, page_icon="🧬", layout="wide")
+apply_global_dataframe_formatting()
 
 pages = {
     "HOME": [
@@ -13,6 +18,7 @@ pages = {
         st.Page("pages/2_Upload_And_Explore.py", title="Upload & Explore", icon="⬆️"),
     ],
     "ANALYSIS": [
+        st.Page("pages/3_Overview.py", title="Metadata Overview", icon="📋"),
         st.Page("pages/4_Microbiome.py", title="Microbiome", icon="🦠"),
         st.Page("pages/5_Metabolomics.py", title="Metabolomics", icon="🧪"),
         st.Page("pages/6_Treatment_Effects.py", title="Treatment Effects", icon="💊"),
@@ -25,6 +31,11 @@ pages = {
             "pages/8_Multi_Omics_Integration.py",
             title="Multi-Omics Integration",
             icon="🧬",
+        ),
+        st.Page(
+            "pages/9_Help_And_Data_Guide.py",
+            title="Help And Data Guide",
+            icon="📖",
         ),
     ],
 }

@@ -40,3 +40,15 @@ Agents may inspect files and propose changes without approval, but must not appl
 - Avoid destructive actions unless explicitly requested.
 - Prefer narrow, project-local commands.
 - Report any blocked action caused by the filesystem boundary instead of working around it.
+
+## Streamlit compatibility
+
+- Prefer `use_container_width=True` for Streamlit components that should fill available horizontal space.
+- Avoid `width="stretch"`, especially for `st.dataframe()`, `st.plotly_chart()`, and container methods such as `column.dataframe()`, because it is not compatible with all Streamlit versions used for this project.
+
+## Metadata Overview page
+
+- Treat `pages/3_Overview.py` as a clinical/sample metadata overview, with omics shown only as associated available data types.
+- Do not hard-code P1-specific field names or assumptions into the Overview page.
+- Detect available metadata fields dynamically. If clinical metadata is available, expose suitable patient-level categorical and numeric fields. If sample metadata is available, expose sample-level fields and longitudinal sample availability.
+- If both clinical and sample metadata are available, link them through the appropriate patient/entity identifier and preserve one row per biological sample without duplicate `_x` / `_y` columns.

@@ -3,7 +3,6 @@ import streamlit as st
 from src.config import PROJECT_NAME
 from src.data.demo_data import generate_demo_data
 
-st.set_page_config(page_title=PROJECT_NAME, page_icon="🧬", layout="wide")
 logging.basicConfig(level=logging.INFO)
 generate_demo_data()
 st.title(PROJECT_NAME)
