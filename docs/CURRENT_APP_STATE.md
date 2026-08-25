@@ -92,6 +92,21 @@ Analysis pages should respect the active dataset/cohort when compatible. `src/co
 Implemented:
 - Multipage navigation, catalogue discovery, Data Explorer, upload validation/temporary registration, global dataframe formatting, dynamic dataset availability, Metadata Overview timeline, Microbiome analysis, and substantial Metabolomics prototype workflow.
 
+Latest implementation checkpoint:
+
+- `67085a9 feat: standardize ordination metadata coloring`
+
+Recent related commits:
+
+- `8d6d38e feat: add metadata overview and patient timelines`
+- `180136b chore: centralize Streamlit app setup`
+
+Local branch checkpoint:
+
+- Branch: `redesign`
+- Current HEAD: `b284c49 chore: remove generated developer overview docx`
+- Upstream: none configured
+
 Partially implemented:
 - Generic temporary dataset propagation across all downstream pages.
 - Full metabolomics specification.
