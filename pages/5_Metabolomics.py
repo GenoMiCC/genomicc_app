@@ -26,8 +26,12 @@ from src.services.exports import (
     matrix_csv,
     metadata_yaml,
 )
+from src.visualization.ordination_plots import (
+    ordination_missing_metadata_caption,
+    ordination_metadata_availability,
+    ordination_scatter_figure,
+)
 
-st.set_page_config(page_title="Metabolomics", layout="wide")
 st.title("Metabolomics")
 
 
@@ -139,7 +143,12 @@ def _metadata_fields(metadata: pd.DataFrame) -> list[str]:
     excluded = {"sample_id", "pat_id", "patient_id", "stool_sample_id", "pair_id"}
     fields = []
     for column in metadata.columns:
-        if column in excluded or "date" in column.lower() or "time" in column.lower():
+        if (
+            column in excluded
+            or column.endswith("_unit")
+            or "date" in column.lower()
+            or "time" in column.lower()
+        ):
             continue
         values = metadata[column].dropna()
         if values.empty or values.nunique() < 2:
@@ -458,11 +467,6 @@ def _ordination_plot_data(
     metadata["sample_id"] = metadata["sample_id"].astype(str)
     plot_data = scores.merge(metadata, on="sample_id", how="left")
     total = len(plot_data)
-    if color_field:
-        valid = plot_data[color_field].notna() & (
-            plot_data[color_field].astype(str).str.strip() != ""
-        )
-        plot_data = plot_data[valid].copy()
     return plot_data.reset_index(drop=True), total
 
 
@@ -857,7 +861,7 @@ if section == "Overview":
     metrics[2].metric("Metabolite features", f"{feature_count:,}")
     metrics[3].metric("Excluded by filters", f"{max(total_samples - selected_samples, 0):,}")
     if active_filters:
-        st.dataframe(pd.DataFrame({"filter": active_filters.keys(), "selection": map(str, active_filters.values())}), hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame({"filter": active_filters.keys(), "selection": map(str, active_filters.values())}), hide_index=True, use_container_width=True)
     else:
         st.caption("No metadata filters are currently applied.")
 
@@ -1124,7 +1128,7 @@ if section == "Preprocessing":
 
     st.markdown('')
     st.markdown(path_html, unsafe_allow_html=True)
-    st.dataframe(pd.DataFrame(stage_notes), width="stretch", hide_index=True)
+    st.dataframe(pd.DataFrame(stage_notes), use_container_width=True, hide_index=True)
 
     with download_cols[1]:
         st.markdown(
@@ -1166,7 +1170,8 @@ if section == "Preprocessing":
 
 if section == "Ordination":
     ordination_mode = st.radio("Ordination", ["PCA", "PCoA"], horizontal=True, key="met_ord_mode")
-    fields = _categorical_fields(cohort_metadata)
+    categorical_ordination_fields = _categorical_fields(cohort_metadata)
+    fields = sorted(set(categorical_ordination_fields + _numeric_fields(cohort_metadata)))
     if ordination_mode == "PCA":
         pca_input = stages["imputed"]
         if pca_input.isna().any().any():
@@ -1200,9 +1205,10 @@ if section == "Ordination":
         x_axis = controls[2].selectbox("X axis", components, key="met_pca_x")
         y_axis = controls[3].selectbox("Y axis", components, index=min(1, len(components) - 1), key="met_pca_y")
         plot_data, pca_plot_total = _ordination_plot_data(scores, pca_metadata, color_field)
-        if plot_data.empty:
-            st.warning("No samples have available metadata for the selected color field.")
-            st.stop()
+        available_count, plot_total, availability_text = ordination_metadata_availability(
+            plot_data, pca_metadata, color_field
+        )
+        missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         st.session_state["met_pca_result"] = {
             "scores": scores,
             "plot_scores": plot_data[["sample_id", *components]].copy(),
@@ -1212,12 +1218,12 @@ if section == "Ordination":
             "color_by": color_field,
         }
         explained_pct = dict(zip(explained.component, explained.proportion_explained))
-        figure = px.scatter(
+        figure = ordination_scatter_figure(
             plot_data,
-            x=x_axis,
-            y=y_axis,
-            color=color_field,
-            hover_data=["sample_id"] + ([color_field] if color_field else []),
+            pca_metadata,
+            x_axis,
+            y_axis,
+            color_field,
             title="PCA of selected metabolomics samples",
         )
         figure.update_layout(
@@ -1233,12 +1239,16 @@ if section == "Ordination":
             parameters={"input_stage": "missingness-handled / imputed data", "scaling": scaling, "color_by": color_field},
         )
         with tabs[0]:
-            if color_field:
-                st.caption(
-                    f"Plotting: {len(plot_data):,} / {pca_plot_total:,} samples with available metadata"
-                )
+            st.caption(
+                f"Ordination cohort: {pca_plot_total:,} samples · "
+                f"{pca_input.shape[1]:,} metabolite features"
+            )
+            if availability_text:
+                st.caption(availability_text)
+            if missing_caption:
+                st.caption(missing_caption)
             st.plotly_chart(figure, use_container_width=True)
-            # st.dataframe(scores, width="stretch", hide_index=True)
+            # st.dataframe(scores, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
             download_cols[0].download_button(
                 "Download Scores as CSV",
@@ -1265,7 +1275,7 @@ if section == "Ordination":
                 px.bar(ranked.head(int(top_n)).sort_values(component), x=component, y="feature_id", orientation="h", title=f"Top {component} loadings"),
                 use_container_width=True,
             )
-            st.dataframe(ranked, width="stretch", hide_index=True)
+            st.dataframe(ranked, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
             download_cols[0].download_button(
                 "Download Loadings as CSV",
@@ -1298,7 +1308,7 @@ if section == "Ordination":
             )
             variance_cols = st.columns([1.4, 1])
             variance_cols[0].plotly_chart(variance_figure, use_container_width=True)
-            variance_cols[1].dataframe(explained_display, width="stretch", hide_index=True)
+            variance_cols[1].dataframe(explained_display, use_container_width=True, hide_index=True)
     else:
         controls = st.columns(5)
         metric_label = controls[0].selectbox("Distance metric", ["Euclidean", "Bray-Curtis", "Manhattan"], key="met_pcoa_metric")
@@ -1332,9 +1342,10 @@ if section == "Ordination":
         x_axis = controls[3].selectbox("X axis", components, key="met_pcoa_x")
         y_axis = controls[4].selectbox("Y axis", components, index=min(1, len(components) - 1), key="met_pcoa_y")
         plot_data, pcoa_plot_total = _ordination_plot_data(scores, pcoa_metadata, color_field)
-        if plot_data.empty:
-            st.warning("No samples have available metadata for the selected color field.")
-            st.stop()
+        available_count, plot_total, availability_text = ordination_metadata_availability(
+            plot_data, pcoa_metadata, color_field
+        )
+        missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         st.session_state["met_pcoa_result"] = {
             "scores": scores,
             "plot_scores": plot_data[["sample_id", *components]].copy(),
@@ -1344,12 +1355,12 @@ if section == "Ordination":
             "color_by": color_field,
         }
         explained_pct = dict(zip(explained.component, explained.proportion_explained * 100)) if not explained.empty else {}
-        figure = px.scatter(
+        figure = ordination_scatter_figure(
             plot_data,
-            x=x_axis,
-            y=y_axis,
-            color=color_field,
-            hover_data=["sample_id"] + ([color_field] if color_field else []),
+            pcoa_metadata,
+            x_axis,
+            y_axis,
+            color_field,
             title=f"{metric_label} PCoA of selected metabolomics samples",
         )
         figure.update_layout(
@@ -1365,12 +1376,16 @@ if section == "Ordination":
             parameters={"input_stage": input_stage, "distance_metric": metric_label, "color_by": color_field},
         )
         with tabs[0]:
-            if color_field:
-                st.caption(
-                    f"Plotting: {len(plot_data):,} / {pcoa_plot_total:,} samples with available metadata"
-                )
+            st.caption(
+                f"Ordination cohort: {pcoa_plot_total:,} samples · "
+                f"{pcoa_matrix.shape[1]:,} metabolite features"
+            )
+            if availability_text:
+                st.caption(availability_text)
+            if missing_caption:
+                st.caption(missing_caption)
             st.plotly_chart(figure, use_container_width=True)
-            # st.dataframe(scores, width="stretch", hide_index=True)
+            # st.dataframe(scores, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
             download_cols[0].download_button(
                 "Download Scores as CSV",
@@ -1386,7 +1401,7 @@ if section == "Ordination":
                 "application/x-yaml",
                 key="met_pcoa_scores_yaml",
             )
-            if color_field:
+            if color_field and color_field in categorical_ordination_fields:
                 permanova = _permanova(distance, plot_data[["sample_id", color_field]], color_field, 999)
                 if not permanova.empty:
                     row = permanova.iloc[0]
@@ -1421,9 +1436,11 @@ if section == "Ordination":
                             },
                         ]
                     )
-                    st.dataframe(permanova_display, width="stretch", hide_index=True)
+                    st.dataframe(permanova_display, use_container_width=True, hide_index=True)
                 else:
                     st.info("PERMANOVA requires at least two groups and three samples.")
+            elif color_field:
+                st.info("PERMANOVA is available for categorical metadata annotations.")
             else:
                 st.info("Select a metadata category in Color by to calculate PERMANOVA.")
         with tabs[1]:
@@ -1446,7 +1463,7 @@ if section == "Ordination":
                 )
                 variance_cols = st.columns([1.4, 1])
                 variance_cols[0].plotly_chart(variance_figure, use_container_width=True)
-                variance_cols[1].dataframe(explained_display, width="stretch", hide_index=True)
+                variance_cols[1].dataframe(explained_display, use_container_width=True, hide_index=True)
 
 
 if section == "Differential analysis":
@@ -1496,7 +1513,7 @@ if section == "Differential analysis":
         }
         figure = _volcano(result, fdr_threshold, fc_threshold, int(label_count))
         st.plotly_chart(figure, use_container_width=True)
-        st.dataframe(result, width="stretch", hide_index=True)
+        st.dataframe(result, use_container_width=True, hide_index=True)
         if not result.empty:
             feature = st.selectbox("Inspect feature", result.feature_id.astype(str).tolist(), key="met_diff_feature")
             style = st.radio("Feature plot style", ["Box + points", "Violin + points"], horizontal=True, key="met_diff_feature_style")
@@ -1533,10 +1550,10 @@ if section == "Differential analysis":
             "context": f"{method} across {len(selected_groups)} groups · FDR < {fdr_threshold:g} · {len(significant):,} significant features",
             "input_stage": input_stage,
         }
-        st.dataframe(result, width="stretch", hide_index=True)
+        st.dataframe(result, use_container_width=True, hide_index=True)
         if not posthoc.empty:
             with st.expander("Post-hoc results"):
-                st.dataframe(posthoc, width="stretch", hide_index=True)
+                st.dataframe(posthoc, use_container_width=True, hide_index=True)
         feature_options = significant.feature_id.astype(str).tolist() or result.feature_id.astype(str).head(50).tolist()
         if feature_options:
             feature = st.selectbox("Inspect feature", feature_options, key="met_multi_feature")
@@ -1631,7 +1648,7 @@ if section == "Feature explorer":
     info = _annotation_display(feature, annotations)
     title = labels.get(feature, feature).split(" | ")[1] if " | " in labels.get(feature, feature) else feature
     st.markdown(f"**{title}**")
-    st.dataframe(info, width="stretch", hide_index=True)
+    st.dataframe(info, use_container_width=True, hide_index=True)
     fields = _categorical_fields(cohort_metadata)
     if not fields:
         st.info("No categorical metadata field is available for distribution plotting.")

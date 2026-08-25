@@ -20,8 +20,12 @@ from src.data.loaders import load_dataset_matrix, load_dataset_role
 from src.services.exports import (
     build_analysis_metadata,
 )
+from src.visualization.ordination_plots import (
+    ordination_missing_metadata_caption,
+    ordination_metadata_availability,
+    ordination_scatter_figure,
+)
 
-st.set_page_config(page_title="Microbiome", layout="wide")
 st.title("Microbiome")
 
 
@@ -141,6 +145,30 @@ def _eligible_metadata(metadata: pd.DataFrame) -> list[str]:
     return eligible
 
 
+def _ordination_metadata_fields(metadata: pd.DataFrame) -> list[str]:
+    excluded = {
+        "sample_id",
+        "pat_id",
+        "patient_id",
+        "stool_sample_id",
+        "experiment_id",
+        "pair_id",
+    }
+    fields = []
+    for column in metadata.columns:
+        if column in excluded or column.endswith("_unit"):
+            continue
+        if "date" in column.lower() or "time" in column.lower():
+            continue
+        series = metadata[column].dropna()
+        if series.empty or series.nunique() < 2:
+            continue
+        if "id" in column.lower() and series.nunique() > 20:
+            continue
+        fields.append(column)
+    return fields
+
+
 def _taxonomy_levels(taxonomy: pd.DataFrame) -> list[str]:
     if taxonomy.empty or "feature_id" not in taxonomy:
         return []
@@ -248,20 +276,49 @@ st.caption(f"{project_id} · {dataset.get('dataset_name', 'Selected dataset')}")
 st.markdown(f"**{cohort_text}**")
 
 metadata_fields = _eligible_metadata(selected_metadata)
+ordination_metadata_fields = _ordination_metadata_fields(selected_metadata)
 taxonomy_fields = _taxonomy_levels(taxonomy)
-analysis_options = ["Alpha diversity", "Beta diversity / Ordination"]
-if taxonomy_fields:
-    analysis_options.append("Taxonomic composition")
 
-analysis = st.segmented_control(
-    "Analysis",
-    analysis_options,
-    default=st.session_state.get("micro_analysis", analysis_options[0]),
-    key="micro_analysis",
+overview_tab, preprocessing_tab, alpha_tab, beta_tab, composition_tab = st.tabs(
+    [
+        "Overview",
+        "Preprocessing",
+        "Alpha diversity",
+        "Beta diversity",
+        "Taxonomic composition",
+    ]
 )
-st.caption(ANALYSIS_DESCRIPTIONS[analysis])
 
-if analysis == "Alpha diversity":
+with overview_tab:
+    st.markdown("**Microbiome dataset summary**")
+    metrics = st.columns(4)
+    metrics[0].metric("Selected samples", f"{selected_samples:,}")
+    metrics[1].metric("Total samples", f"{total_samples:,}")
+    metrics[2].metric("Microbial features", f"{feature_count:,}")
+    metrics[3].metric("Taxonomy levels", f"{len(taxonomy_fields):,}")
+
+    overview_rows = [
+        {"Field": "Dataset", "Value": dataset.get("dataset_name", "Selected dataset")},
+        {"Field": "Project", "Value": project_id or "Not specified"},
+        {"Field": "Data layer", "Value": sequencing_role},
+        {
+            "Field": "Taxonomy / feature annotation",
+            "Value": ", ".join(_display_label(level) for level in taxonomy_fields)
+            if taxonomy_fields
+            else "Not available",
+        },
+        {
+            "Field": "Metadata fields available for ordination annotation",
+            "Value": f"{len(ordination_metadata_fields):,}",
+        },
+    ]
+    st.dataframe(pd.DataFrame(overview_rows), use_container_width=True, hide_index=True)
+
+with preprocessing_tab:
+    st.info("Microbiome preprocessing options will be available here.")
+
+with alpha_tab:
+    st.caption(ANALYSIS_DESCRIPTIONS["Alpha diversity"])
     alpha = _sample_id_column(cached_alpha(micro)).merge(
         _sample_id_column(selected_metadata), on="sample_id", how="left"
     )
@@ -417,9 +474,9 @@ if analysis == "Alpha diversity":
     st.markdown("**Results**")
     result_tabs = st.tabs(["Figure", "Data"])
     with result_tabs[0]:
-        st.plotly_chart(figure, width="stretch")
+        st.plotly_chart(figure, use_container_width=True)
     with result_tabs[1]:
-        st.dataframe(result, width="stretch", hide_index=True)
+        st.dataframe(result, use_container_width=True, hide_index=True)
     download_results(
         dataset_id=dataset_id,
         analysis="microbiome_alpha_diversity",
@@ -435,7 +492,8 @@ if analysis == "Alpha diversity":
         key="micro_alpha",
     )
 
-elif analysis == "Beta diversity / Ordination":
+with beta_tab:
+    st.caption(ANALYSIS_DESCRIPTIONS["Beta diversity / Ordination"])
     levels = ["Feature / ASV", *taxonomy_fields]
     controls = st.columns(3)
     level = (
@@ -460,10 +518,10 @@ elif analysis == "Beta diversity / Ordination":
     )
     color_choice = controls[2].selectbox(
         "Color by",
-        _plot_metadata_options(metadata_fields),
+        _plot_metadata_options(ordination_metadata_fields),
         index=(
-            (metadata_fields.index(_default_group(metadata_fields)) + 1)
-            if _default_group(metadata_fields) in metadata_fields
+            (ordination_metadata_fields.index(_default_group(metadata_fields)) + 1)
+            if _default_group(metadata_fields) in ordination_metadata_fields
             else 0
         ),
         format_func=lambda value: "None" if value == "None" else _display_label(value),
@@ -500,12 +558,18 @@ elif analysis == "Beta diversity / Ordination":
         plot_data = _sample_id_column(scores).merge(
             _sample_id_column(selected_metadata), on="sample_id", how="left"
         )
-        figure = px.scatter(
+        available_count, plot_total, availability_text = ordination_metadata_availability(
             plot_data,
-            x=x_axis,
-            y=y_axis,
-            color=color_field,
-            hover_data=["sample_id"] + ([color_field] if color_field else []),
+            selected_metadata,
+            color_field,
+        )
+        missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
+        figure = ordination_scatter_figure(
+            plot_data,
+            selected_metadata,
+            x_axis,
+            y_axis,
+            color_field,
             title=f"PCA of selected microbiome samples",
         )
         explained_pct = dict(
@@ -517,10 +581,18 @@ elif analysis == "Beta diversity / Ordination":
         )
         tabs = st.tabs(["Scores", "Loadings", "Explained variance"])
         with tabs[0]:
-            st.plotly_chart(figure, width="stretch")
+            st.caption(
+                f"Ordination cohort: {plot_total:,} samples · "
+                f"{transformed.feature_id.nunique():,} microbial features"
+            )
+            if availability_text:
+                st.caption(availability_text)
+            if missing_caption:
+                st.caption(missing_caption)
+            st.plotly_chart(figure, use_container_width=True)
             st.dataframe(
                 plot_data[["sample_id", *component_names]],
-                width="stretch",
+                use_container_width=True,
                 hide_index=True,
             )
         with tabs[1]:
@@ -555,9 +627,9 @@ elif analysis == "Beta diversity / Ordination":
                     y="Feature",
                     orientation="h",
                 ),
-                width="stretch",
+                use_container_width=True,
             )
-            st.dataframe(loadings, width="stretch", hide_index=True)
+            st.dataframe(loadings, use_container_width=True, hide_index=True)
         with tabs[2]:
             variance_figure = px.bar(
                 explained,
@@ -566,8 +638,8 @@ elif analysis == "Beta diversity / Ordination":
                 title="PCA explained variance",
             )
             variance_figure.update_yaxes(title="Explained variance (%)")
-            st.plotly_chart(variance_figure, width="stretch")
-            st.dataframe(explained, width="stretch", hide_index=True)
+            st.plotly_chart(variance_figure, use_container_width=True)
+            st.dataframe(explained, use_container_width=True, hide_index=True)
         download_results(
             dataset_id=dataset_id,
             analysis="microbiome_pca",
@@ -610,12 +682,18 @@ elif analysis == "Beta diversity / Ordination":
         plot_data = _sample_id_column(scores).merge(
             _sample_id_column(selected_metadata), on="sample_id", how="left"
         )
-        figure = px.scatter(
+        available_count, plot_total, availability_text = ordination_metadata_availability(
             plot_data,
-            x=x_axis,
-            y=y_axis,
-            color=color_field,
-            hover_data=["sample_id"] + ([color_field] if color_field else []),
+            selected_metadata,
+            color_field,
+        )
+        missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
+        figure = ordination_scatter_figure(
+            plot_data,
+            selected_metadata,
+            x_axis,
+            y_axis,
+            color_field,
             title=f"{distance_label} ordination of selected samples",
         )
         explained_pct = dict(
@@ -627,11 +705,19 @@ elif analysis == "Beta diversity / Ordination":
         )
         tabs = st.tabs(["Ordination", "Scores", "Explained variance"])
         with tabs[0]:
-            st.plotly_chart(figure, width="stretch")
+            st.caption(
+                f"Ordination cohort: {plot_total:,} samples · "
+                f"{transformed.feature_id.nunique():,} microbial features"
+            )
+            if availability_text:
+                st.caption(availability_text)
+            if missing_caption:
+                st.caption(missing_caption)
+            st.plotly_chart(figure, use_container_width=True)
         with tabs[1]:
             st.dataframe(
                 plot_data[["sample_id", *component_names]],
-                width="stretch",
+                use_container_width=True,
                 hide_index=True,
             )
         with tabs[2]:
@@ -642,8 +728,8 @@ elif analysis == "Beta diversity / Ordination":
                 title="PCoA explained variance",
             )
             variance_figure.update_yaxes(tickformat=".0%")
-            st.plotly_chart(variance_figure, width="stretch")
-            st.dataframe(explained, width="stretch", hide_index=True)
+            st.plotly_chart(variance_figure, use_container_width=True)
+            st.dataframe(explained, use_container_width=True, hide_index=True)
         download_results(
             dataset_id=dataset_id,
             analysis="microbiome_pcoa",
@@ -663,10 +749,15 @@ elif analysis == "Beta diversity / Ordination":
             key="micro_pcoa",
         )
 
-else:
+with composition_tab:
+    st.caption(ANALYSIS_DESCRIPTIONS["Taxonomic composition"])
+    if not taxonomy_fields:
+        st.info("Taxonomy annotation is unavailable; showing feature-level composition.")
+
+    composition_levels = taxonomy_fields or ["Feature / ASV"]
     controls = st.columns(3)
     level = controls[0].selectbox(
-        "Taxonomic level", taxonomy_fields, key="micro_composition_level"
+        "Taxonomic level", composition_levels, key="micro_composition_level"
     )
     top_n = controls[1].number_input("Top taxa", 5, 50, 15, key="micro_composition_top")
     group_choice = controls[2].selectbox(
@@ -718,9 +809,9 @@ else:
     st.markdown("**Results**")
     tabs = st.tabs(["Figure", "Data"])
     with tabs[0]:
-        st.plotly_chart(figure, width="stretch")
+        st.plotly_chart(figure, use_container_width=True)
     with tabs[1]:
-        st.dataframe(composition, width="stretch", hide_index=True)
+        st.dataframe(composition, use_container_width=True, hide_index=True)
     download_results(
         dataset_id=dataset_id,
         analysis="microbiome_composition",
