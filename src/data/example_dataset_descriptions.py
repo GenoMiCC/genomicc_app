@@ -16,38 +16,26 @@ EXAMPLE_DATASET_ABOUT: dict[str, dict[str, str | list[str]]] = {
             "Taxonomy",
             "Metabolomics abundance",
             "Metabolite annotations",
-            "Drug metadata",
-            "Single-strain response",
-            "Candidate genes",
-            "Validation evidence",
-            "Single-species assay",
-            "Empty enzyme-assay and animal-study templates",
         ],
         "common_identifier": (
             "`sample_id` links clinical metadata and sample metadata with microbiome "
-            "and metabolomics abundance tables; `pat_id` links longitudinal clinical "
-            "records from the same dummy patient across sampling stages; `drug_id` "
-            "links drug metadata with response, "
-            "candidate, validation, and assay tables; microbial feature IDs "
-            "link taxonomy/strain-level tables; metabolite feature IDs link "
+            "and metabolomics abundance tables where each ID represents one biological "
+            "specimen. `patient_id` and `pat_id` link longitudinal records from the "
+            "same dummy patient across irregular sampling dates. Microbial feature IDs "
+            "link microbiome abundance with taxonomy; metabolite feature IDs link "
             "metabolomics features with metabolite annotations."
         ),
         "about": (
             "This example dataset represents P1's investigation of links between gut "
-            "microbiome drug metabolism and colorectal-cancer therapy response, including "
-            "candidate drug, microbial, metabolite, and gene relationships. The available "
-            "files contain longitudinal dummy clinical metadata, paired drug/control "
-            "sample metadata, microbial abundance, metabolomics abundance, feature "
-            "annotations, drug metadata, strain-response measurements, candidate-gene "
-            "records, validation-evidence status, and a small single-species assay. "
-            "Users can follow the same dummy patients across baseline and post-therapy "
-            "stool samples, relate clinical therapy/toxicity variables to microbial and "
-            "metabolite features measured on matching samples, and inspect candidate "
-            "drug-microbe-metabolite evidence. For example, users can investigate "
-            "whether post-therapy toxicity grades or 5-FU exposure co-occur with "
-            "drug-associated metabolite shifts and changes in specific microbial "
-            "features. This is a minimal example dataset intended to demonstrate the "
-            "portal workflow rather than represent the complete P1 data collection."
+            "microbiome, metabolomics, and colorectal-cancer therapy context over time. "
+            "The available files contain biological sample metadata, longitudinal "
+            "clinical/sample metadata, stool microbiome abundance, stool and blood "
+            "metabolomics abundance, taxonomy, and metabolite annotations. Users can "
+            "follow the same dummy patients across irregular 2024-2026 collection dates, "
+            "inspect when stool and blood specimens are available, and relate treatment "
+            "state or pharmacokinetic metadata to microbiome and metabolomics features. "
+            "This is a minimal example dataset intended to demonstrate the portal "
+            "workflow rather than represent the complete P1 data collection."
         ),
     },
     "example_P2_001": {

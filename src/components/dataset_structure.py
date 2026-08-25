@@ -511,9 +511,9 @@ def structure_height(file_records: list[dict], display_mode: str = "embedded") -
     # File cards are stacked within each data-type branch. Keep generous
     # vertical headroom for wrapped filenames and the dimensions badge so the
     # iframe never clips the tallest branch.
-    base_height = 260
-    file_card_height = 110
-    return max(320, base_height + (max_files_per_category * file_card_height))
+    base_height = 190
+    file_card_height = 75
+    return max(280, base_height + (max_files_per_category * file_card_height))
 
 
 def render_dataset_structure(

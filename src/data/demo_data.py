@@ -156,48 +156,230 @@ def _write_table(path: Path, frame: pd.DataFrame) -> None:
 
 def _p1(rng: np.random.Generator) -> None:
     P1_DATASET_DIR.mkdir(parents=True, exist_ok=True)
-    drugs = [f"example_drug_{i:02d}" for i in range(1, 30)]
+    longitudinal_design = {
+        1: [
+            ("2024-02-17", -35, "Pre-treatment", "Pre-chemo", ("Stool", "Blood")),
+            ("2024-07-08", 107, "During-treatment", "During-chemo", ("Stool",)),
+            ("2025-03-23", 365, "Post-treatment", "Post-chemo", ("Stool", "Blood")),
+            ("2025-11-14", 601, "Follow-up", "Post-chemo", ("Blood",)),
+            ("2026-06-06", 805, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+        ],
+        2: [
+            ("2024-01-24", -42, "Pre-treatment", "Pre-chemo", ("Stool",)),
+            ("2024-02-20", -15, "Pre-treatment", "Pre-chemo", ("Blood",)),
+            ("2024-04-18", 43, "During-treatment", "During-chemo", ("Stool", "Blood")),
+            ("2024-09-02", 180, "Post-treatment", "Post-chemo", ("Stool",)),
+            ("2025-02-11", 342, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+            ("2025-10-29", 602, "Follow-up", "Post-chemo", ("Blood",)),
+        ],
+        3: [
+            ("2024-06-03", 21, "During-treatment", "During-chemo", ("Stool", "Blood")),
+            ("2024-11-19", 190, "Post-treatment", "Post-chemo", ("Stool",)),
+            ("2026-01-27", 624, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+        ],
+        4: [
+            ("2024-03-12", -7, "Pre-treatment", "Pre-chemo", ("Stool", "Blood")),
+            ("2024-05-28", 70, "During-treatment", "During-chemo", ("Blood",)),
+            ("2024-08-15", 149, "Post-treatment", "Post-chemo", ("Stool",)),
+            ("2025-04-09", 386, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+            ("2026-03-18", 730, "Follow-up", "Post-chemo", ("Stool",)),
+            ("2026-08-04", 869, "Follow-up", "Post-chemo", ("Blood",)),
+        ],
+        5: [
+            ("2024-09-21", 45, "During-treatment", "During-chemo", ("Stool",)),
+            ("2025-01-16", 162, "Post-treatment", "Post-chemo", ("Stool", "Blood")),
+            ("2025-05-06", 272, "Follow-up", "Post-chemo", ("Blood",)),
+            ("2025-12-18", 498, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+        ],
+        6: [
+            ("2024-04-07", -21, "Pre-treatment", "Pre-chemo", ("Stool",)),
+            ("2024-04-29", 1, "During-treatment", "During-chemo", ("Stool", "Blood")),
+            ("2024-06-24", 57, "During-treatment", "During-chemo", ("Blood",)),
+            ("2024-12-06", 222, "Post-treatment", "Post-chemo", ("Stool", "Blood")),
+            ("2025-08-13", 472, "Follow-up", "Post-chemo", ("Stool",)),
+            ("2026-02-25", 668, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+            ("2026-07-19", 812, "Follow-up", "Post-chemo", ("Blood",)),
+        ],
+        7: [
+            ("2024-02-09", pd.NA, "Control", "Control", ("Stool", "Blood")),
+            ("2024-08-30", pd.NA, "Control", "Control", ("Stool",)),
+            ("2025-03-05", pd.NA, "Control", "Control", ("Blood",)),
+            ("2026-04-16", pd.NA, "Control", "Control", ("Stool", "Blood")),
+        ],
+        8: [
+            ("2024-05-03", pd.NA, "Control", "Control", ("Stool",)),
+            ("2025-01-22", pd.NA, "Control", "Control", ("Stool", "Blood")),
+        ],
+        9: [
+            ("2025-07-30", 330, "Follow-up", "Post-chemo", ("Stool", "Blood")),
+            ("2026-05-12", 617, "Follow-up", "Post-chemo", ("Stool",)),
+        ],
+    }
     samples = []
-    for donor in range(1, 5):
-        for i, drug in enumerate(drugs, 1):
-            pair = f"example_pair_D{donor:02d}_{i:02d}"
-            for treatment in ("DMSO", drug):
+    type_counts: dict[tuple[int, str], int] = {}
+    for donor, patient_design in longitudinal_design.items():
+        patient_id = f"Patient_{donor:02d}"
+        treatment_group = "Control" if donor in {7, 8} else "Chemotherapy"
+        therapy_regimen = "FOLFOX" if treatment_group == "Chemotherapy" else pd.NA
+        for visit_index, (
+            date,
+            days_from_start,
+            sampling_stage,
+            treatment_status,
+            specimen_types,
+        ) in enumerate(patient_design, 1):
+            for sample_type in specimen_types:
+                type_key = (donor, sample_type)
+                type_counts[type_key] = type_counts.get(type_key, 0) + 1
+                type_code = "ST" if sample_type == "Stool" else "BL"
+                sample_id = f"P{donor:02d}_{type_code}{type_counts[type_key]:02d}"
+                is_blood = sample_type == "Blood"
+                has_exposure = (
+                    treatment_group == "Chemotherapy"
+                    and is_blood
+                    and pd.notna(days_from_start)
+                    and days_from_start >= 0
+                )
+                drug_concentration = (
+                    round(
+                        float(
+                            max(
+                                0.02,
+                                rng.lognormal(mean=1.2, sigma=0.45)
+                                * np.exp(-float(days_from_start) / 900),
+                            )
+                        ),
+                        3,
+                    )
+                    if has_exposure and (donor + visit_index) % 5 != 0
+                    else np.nan
+                )
+                drug_auc = (
+                    round(float(rng.normal(24 + donor * 0.7, 3.2)), 2)
+                    if has_exposure and pd.notna(drug_concentration) and visit_index % 2 == 0
+                    else np.nan
+                )
                 samples.append(
                     {
-                        "sample_id": f"example_P1_S{len(samples)+1:04d}",
+                        "sample_id": sample_id,
                         "project_id": "P1",
                         "donor_id": f"example_D{donor:02d}",
-                        "treatment": treatment,
-                        "control_type": "DMSO" if treatment == "DMSO" else "",
-                        "time_point": "24h",
-                        "replicate": 1,
-                        "sample_type": "stool",
-                        "experiment_id": "example_P1_EXP01",
-                        "pair_id": pair,
-                        "concentration": 0 if treatment == "DMSO" else 0.1,
-                        "concentration_unit": "uM",
+                        "patient_id": patient_id,
+                        "collection_date": date,
+                        "days_from_treatment_start": days_from_start,
+                        "relative_timepoint": (
+                            f"Day_{int(days_from_start)}"
+                            if pd.notna(days_from_start)
+                            else pd.NA
+                        ),
+                        "sampling_stage": sampling_stage,
+                        "treatment_group": treatment_group,
+                        "treatment_status": treatment_status,
+                        "therapy_regimen": therapy_regimen,
+                        "sample_type": sample_type,
+                        "drug_concentration": drug_concentration,
+                        "drug_concentration_unit": "mg/L" if pd.notna(drug_concentration) else pd.NA,
+                        "drug_auc": drug_auc,
+                        "drug_auc_unit": "mg*h/L" if pd.notna(drug_auc) else pd.NA,
                     }
                 )
     meta = pd.DataFrame(samples)
     meta.to_csv(P1_DATASET_DIR / "example_sample_metadata.csv", index=False)
+
+    clinical = meta.copy()
+    clinical["pat_id"] = clinical["patient_id"]
+    clinical["date_stool_sample"] = clinical["collection_date"]
+    clinical["age"] = (
+        clinical["patient_id"].str[-2:].astype(int).map(lambda x: 52 + x * 3)
+    )
+    patient_number = clinical["patient_id"].str[-2:].astype(int)
+    clinical["sex"] = patient_number.map(lambda x: "Female" if x % 2 else "Male")
+    clinical["BMI"] = patient_number.map(lambda x: round(21.5 + x * 0.85, 1))
+    clinical["diagnosis"] = clinical["treatment_group"].map(
+        {"Chemotherapy": "Colorectal cancer", "Control": "Non-cancer control"}
+    )
+    clinical["cancer_location"] = patient_number.map(
+        lambda x: "Left-sided CRC" if x % 2 else "Right-sided CRC"
+    )
+    clinical["disease_stage"] = patient_number.map(
+        lambda x: ["Stage II", "Stage III", "Stage IV"][x % 3]
+    )
+    clinical["response_group"] = patient_number.map(
+        lambda x: ["Responder", "Stable disease", "Non-responder"][x % 3]
+    )
+    control_mask = clinical["treatment_group"] == "Control"
+    clinical.loc[
+        control_mask, ["cancer_location", "disease_stage", "response_group"]
+    ] = pd.NA
+    clinical["diagnosis_subtype"] = clinical["cancer_location"]
+    clinical["chemotherapy_naive"] = clinical["treatment_status"].eq("Pre-chemo")
+    clinical["antibiotic_use"] = clinical["patient_id"].str[-2:].astype(int).map(
+        lambda x: "yes" if x in {3, 6} else "no"
+    )
+    clinical["diet"] = clinical["patient_id"].str[-2:].astype(int).map(
+        lambda x: ["omnivore", "vegetarian", "high-fibre"][x % 3]
+    )
+    clinical["therapy_regimen"] = clinical["treatment_group"].map(
+        {"Chemotherapy": "FOLFOX", "Control": pd.NA}
+    )
+    clinical["therapy_setting"] = clinical["treatment_group"].map(
+        {"Chemotherapy": "adjuvant", "Control": pd.NA}
+    )
+    clinical["drug_auc"] = pd.to_numeric(clinical["drug_auc"], errors="coerce")
+    clinical[
+        [
+            "pat_id",
+            "patient_id",
+            "sample_id",
+            "project_id",
+            "collection_date",
+            "date_stool_sample",
+            "days_from_treatment_start",
+            "relative_timepoint",
+            "sampling_stage",
+            "treatment_group",
+            "treatment_status",
+            "therapy_regimen",
+            "sample_type",
+            "drug_concentration",
+            "drug_concentration_unit",
+            "drug_auc",
+            "drug_auc_unit",
+            "age",
+            "sex",
+            "BMI",
+            "diagnosis",
+            "diagnosis_subtype",
+            "cancer_location",
+            "disease_stage",
+            "response_group",
+            "chemotherapy_naive",
+            "antibiotic_use",
+            "diet",
+            "therapy_setting",
+        ]
+    ].to_csv(P1_DATASET_DIR / "example_clinical_metadata.csv", index=False)
     taxa = [f"example_species_{i:03d}" for i in range(1, 41)]
     mets = [f"example_metabolite_{i:03d}" for i in range(1, 301)]
-    base_tax = rng.dirichlet(np.linspace(0.5, 3, 40), 4)
-    tax_effect = rng.normal(0, 0.45, (29, 40))
-    tax_effect[:, :4] -= 1
-    base_met = rng.lognormal(7, 0.7, (4, 300))
-    met_effect = rng.normal(0, 0.22, (29, 300))
-    met_effect[:, :12] += 0.55
+    base_tax = rng.dirichlet(np.linspace(0.5, 3, 40), len(longitudinal_design))
+    base_met = rng.lognormal(7, 0.7, (len(longitudinal_design), 300))
     micro = []
     metabolomics = []
-    for s in samples:
+    for s in meta.to_dict("records"):
         donor = int(s["donor_id"][-2:]) - 1
-        idx = None if s["treatment"] == "DMSO" else int(s["treatment"][-2:]) - 1
-        te = np.zeros(40) if idx is None else tax_effect[idx]
-        me = np.zeros(300) if idx is None else met_effect[idx]
+        stage_shift = {
+            "Pre-treatment": 0.0,
+            "During-treatment": 0.22,
+            "Post-treatment": 0.12,
+            "Follow-up": -0.05,
+            "Control": 0.0,
+        }.get(str(s["sampling_stage"]), 0.0)
+        te = rng.normal(stage_shift, 0.18, 40)
+        me = rng.normal(stage_shift * 0.45, 0.16, 300)
         comp = base_tax[donor] * np.exp(te + rng.normal(0, 0.12, 40))
         comp /= comp.sum()
-        micro.append([s["sample_id"], *comp])
+        if s["sample_type"] == "Stool":
+            micro.append([s["sample_id"], *comp])
         metabolomics.append(
             [s["sample_id"], *(base_met[donor] * np.exp(me + rng.normal(0, 0.1, 300)))]
         )
@@ -235,198 +417,14 @@ def _p1(rng: np.random.Generator) -> None:
             "candidate_relationship": None,
         }
     )
-    for i, drug in enumerate(drugs):
-        ix = i * 3
-        ann.loc[ix, ["feature_role", "parent_drug_id", "candidate_relationship"]] = [
-            "parent_drug",
-            drug,
-            "synthetic parent feature",
-        ]
-        ann.loc[
-            [ix + 1, ix + 2],
-            ["feature_role", "parent_drug_id", "candidate_relationship"],
-        ] = [["candidate_drug_metabolite", drug, "synthetic candidate association"]] * 2
     ann.to_csv(P1_DATASET_DIR / "example_metabolite_annotations.csv", index=False)
-    modes = [
-        "DNA damage",
-        "DNA synthesis",
-        "microtubule targeting",
-        "kinase inhibition",
-        "protein synthesis",
-        "other",
-    ]
-    drug_meta = pd.DataFrame(
-        {
-            "drug_id": drugs,
-            "drug_name": [f"Example drug {i}" for i in range(1, 30)],
-            "drug_class": "demo investigational",
-            "mode_of_action": [modes[i % 6] for i in range(29)],
-            "primary_target": [f"Example target {i%9+1}" for i in range(29)],
-            "target_process": [modes[i % 6] for i in range(29)],
-            "metadata_status": "demo",
-        }
-    )
-    drug_meta.to_csv(P1_DATASET_DIR / "example_drug_metadata.csv", index=False)
-    pd.DataFrame(
-        [
-            (d, t, float(np.clip(rng.beta(2, 3) + (-tax_effect[i, j]) * 0.15, 0, 1)))
-            for i, d in enumerate(drugs)
-            for j, t in enumerate(taxa)
-        ],
-        columns=["drug_id", "taxon_id", "growth_inhibition"],
-    ).to_csv(P1_DATASET_DIR / "example_single_strain_response.csv", index=False)
-    genes = []
-    evidence = []
-    statuses = ["Not tested", "Candidate", "Supported", "Validated", "Contradicted"]
-    for i, d in enumerate(drugs, 1):
-        for j in range(1, 4):
-            species = taxa[(i + j * 5 - 1) % 40]
-            gene = f"example_gene_{i:02d}_{j}"
-            genes.append(
-                (
-                    gene,
-                    species,
-                    f"Example enzyme {j}",
-                    f"example_protein_{i:02d}_{j}",
-                    "Synthetic homology hit",
-                    f"Example reference enzyme {j}",
-                    rng.uniform(30, 95),
-                    rng.uniform(45, 100),
-                    10 ** rng.uniform(-60, -3),
-                    rng.uniform(40, 300),
-                    "Demo functional annotation",
-                    j,
-                )
-            )
-            evidence.append(
-                (
-                    f"example_relationship_{i:02d}_{j}",
-                    d,
-                    mets[(i - 1) * 3 + 1],
-                    species,
-                    gene,
-                    "Candidate",
-                    "Candidate",
-                    statuses[(i + j) % 5],
-                    statuses[(i + 2 * j) % 5],
-                    statuses[(i + 3 * j) % 5],
-                )
-            )
-    pd.DataFrame(
-        genes,
-        columns=[
-            "gene_id",
-            "species_id",
-            "gene_name",
-            "protein_id",
-            "annotation",
-            "reference_enzyme",
-            "sequence_identity",
-            "query_coverage",
-            "e_value",
-            "bit_score",
-            "functional_annotation",
-            "candidate_rank",
-        ],
-    ).to_csv(P1_DATASET_DIR / "example_candidate_genes.csv", index=False)
-    pd.DataFrame(
-        evidence,
-        columns=[
-            "relationship_id",
-            "drug_id",
-            "metabolite_id",
-            "species_id",
-            "gene_id",
-            "association_status",
-            "genome_status",
-            "species_assay_status",
-            "enzyme_assay_status",
-            "in_vivo_status",
-        ],
-    ).to_csv(P1_DATASET_DIR / "example_validation_evidence.csv", index=False)
-    assays = []
-    for t in (0, 6, 12, 24):
-        for rep in range(1, 4):
-            assays.append(
-                (
-                    f"example_assay_{t}_{rep}",
-                    "example_validation_01",
-                    drugs[0],
-                    taxa[5],
-                    t,
-                    0.1,
-                    100 * np.exp(-t / 30) + rng.normal(0, 2),
-                    50 * (1 - np.exp(-t / 20)) + rng.normal(0, 2),
-                    max(0.1, 1 - 0.02 * t + rng.normal(0, 0.03)),
-                    rep,
-                    "live bacteria",
-                )
-            )
-    pd.DataFrame(
-        assays,
-        columns=[
-            "assay_id",
-            "experiment_id",
-            "drug_id",
-            "species_id",
-            "time",
-            "drug_concentration",
-            "parent_drug_abundance",
-            "candidate_metabolite_abundance",
-            "growth",
-            "replicate",
-            "control_type",
-        ],
-    ).to_csv(P1_DATASET_DIR / "example_single_species_assay.csv", index=False)
-    pd.DataFrame(
-        columns=[
-            "assay_id",
-            "enzyme_id",
-            "gene_id",
-            "drug_id",
-            "substrate_concentration",
-            "time",
-            "parent_drug_abundance",
-            "product_abundance",
-            "replicate",
-            "control_type",
-        ]
-    ).to_csv(P1_DATASET_DIR / "example_single_enzyme_assay.csv", index=False)
-    pd.DataFrame(
-        columns=[
-            "animal_id",
-            "experimental_group",
-            "drug_id",
-            "colonization_status",
-            "candidate_species",
-            "candidate_gene_status",
-        ]
-    ).to_csv(P1_DATASET_DIR / "example_animals.csv", index=False)
-    pd.DataFrame(
-        columns=[
-            "animal_id",
-            "time_point",
-            "tumor_measurement",
-            "sample_id",
-            "tissue",
-            "parent_drug_concentration",
-            "candidate_metabolite_concentration",
-        ]
-    ).to_csv(P1_DATASET_DIR / "example_animal_measurements.csv", index=False)
     files = {
         "sample_metadata": "example_sample_metadata.csv",
         "microbiome": "example_microbiome_abundance.parquet",
         "taxonomy": "example_taxonomy.csv",
         "metabolomics": "example_metabolomics_abundance.parquet",
         "metabolite_annotations": "example_metabolite_annotations.csv",
-        "drug_metadata": "example_drug_metadata.csv",
-        "single_strain_response": "example_single_strain_response.csv",
-        "candidate_genes": "example_candidate_genes.csv",
-        "validation_evidence": "example_validation_evidence.csv",
-        "species_assays": "example_single_species_assay.csv",
-        "enzyme_assays": "example_single_enzyme_assay.csv",
-        "animals": "example_animals.csv",
-        "animal_measurements": "example_animal_measurements.csv",
+        "clinical_metadata": "example_clinical_metadata.csv",
     }
     _yaml(
         P1_DATASET_DIR / "example_dataset_metadata.yaml",
@@ -435,9 +433,9 @@ def _p1(rng: np.random.Generator) -> None:
             "dataset_name": "Example drug-microbiome dataset",
             "project_id": "P1",
             "producing_group": "H. Brenner & T. Clavel",
-            "omics": ["microbiome", "metabolomics", "drug_response"],
-            "sample_type": ["stool"],
-            "description": "Synthetic example dataset demonstrating paired drug-treated microbial communities and metabolomics analysis.",
+            "omics": ["microbiome", "metabolomics"],
+            "sample_type": ["Stool", "Blood"],
+            "description": "Synthetic longitudinal example dataset demonstrating microbiome and metabolomics sample availability across irregular clinical visits.",
             "is_example": True,
             "files": files,
         },

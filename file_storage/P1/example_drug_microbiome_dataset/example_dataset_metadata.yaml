@@ -5,12 +5,11 @@ producing_group: H. Brenner & T. Clavel
 omics:
 - microbiome
 - metabolomics
-- drug_response
-- clinical_metadata
 sample_type:
-- stool
-description: Synthetic example dataset demonstrating paired drug-treated microbial
-  communities and metabolomics analysis.
+- Stool
+- Blood
+description: Synthetic longitudinal example dataset demonstrating microbiome and metabolomics
+  sample availability across irregular clinical visits.
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
@@ -18,12 +17,4 @@ files:
   taxonomy: example_taxonomy.csv
   metabolomics: example_metabolomics_abundance.parquet
   metabolite_annotations: example_metabolite_annotations.csv
-  drug_metadata: example_drug_metadata.csv
-  single_strain_response: example_single_strain_response.csv
-  candidate_genes: example_candidate_genes.csv
-  validation_evidence: example_validation_evidence.csv
-  species_assays: example_single_species_assay.csv
-  enzyme_assays: example_single_enzyme_assay.csv
-  animals: example_animals.csv
-  animal_measurements: example_animal_measurements.csv
   clinical_metadata: example_clinical_metadata.csv

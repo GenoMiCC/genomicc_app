@@ -1,24 +1,20 @@
 from pathlib import Path
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 from src.components.analysis_tree import (
     analysis_items_from_roles,
     render_available_analyses,
 )
-from src.components.data_ready import (
-    analysis_intersection_messages,
-    build_data_ready_rows,
-    render_data_ready_table,
-)
 from src.components.dataset_structure import (
     render_dataset_structure as shared_render_dataset_structure,
 )
 from src.data.discovery import dataset_file, discover_datasets
-from src.services.exports import dataframe_csv, export_filename
-
-st.set_page_config(
-    page_title="Data Explorer",
-    layout="wide",
+from src.visualization.longitudinal_plots import (
+    MISSING_LABEL,
+    categorical_metadata_columns,
+    display_label,
+    numeric_metadata_columns,
 )
 
 st.title("Data Explorer")
@@ -421,128 +417,7 @@ def available_analyses(row: pd.Series) -> list[dict[str, str]]:
     return analysis_items_from_roles(set(row.files))
 
 
-def eligible_filter_columns(metadata: pd.DataFrame) -> list[str]:
-    excluded = {"sample_id"}
-    eligible = []
-    for col in metadata.columns:
-        if col in excluded:
-            continue
-        series = metadata[col].dropna()
-        if series.empty:
-            continue
-        unique_count = series.nunique()
-        if "id" in col.lower() and unique_count > 20:
-            continue
-        if pd.api.types.is_numeric_dtype(series):
-            eligible.append(col)
-        elif "date" in col.lower():
-            eligible.append(col)
-        elif unique_count <= 30:
-            eligible.append(col)
-    return eligible
-
-
-def apply_sample_filters(
-    metadata: pd.DataFrame, selected_columns: list[str], key_prefix: str
-) -> tuple[pd.DataFrame, dict]:
-    filtered = metadata.copy()
-    active_filters = {}
-
-    for col in selected_columns:
-        series = metadata[col].dropna()
-        if series.empty:
-            continue
-
-        if pd.api.types.is_numeric_dtype(series) and series.nunique() > 12:
-            min_value = float(series.min())
-            max_value = float(series.max())
-            if min_value == max_value:
-                continue
-            selected_range = st.slider(
-                col,
-                min_value=min_value,
-                max_value=max_value,
-                value=(min_value, max_value),
-                key=f"{key_prefix}_{col}",
-            )
-            filtered = filtered[
-                filtered[col].isna()
-                | filtered[col].between(selected_range[0], selected_range[1])
-            ]
-            active_filters[col] = selected_range
-        elif "date" in col.lower():
-            dates = pd.to_datetime(series, errors="coerce").dropna()
-            if dates.empty:
-                continue
-            date_range = st.date_input(
-                col,
-                value=(dates.min().date(), dates.max().date()),
-                key=f"{key_prefix}_{col}",
-            )
-            if isinstance(date_range, tuple) and len(date_range) == 2:
-                low, high = pd.to_datetime(date_range[0]), pd.to_datetime(date_range[1])
-                parsed = pd.to_datetime(filtered[col], errors="coerce")
-                filtered = filtered[parsed.isna() | parsed.between(low, high)]
-                active_filters[col] = [str(date_range[0]), str(date_range[1])]
-        else:
-            options = sorted(series.astype(str).unique())
-            selected_values = st.multiselect(
-                col,
-                options,
-                default=options,
-                key=f"{key_prefix}_{col}",
-            )
-            if selected_values:
-                filtered = filtered[
-                    filtered[col].isna()
-                    | filtered[col].astype(str).isin(selected_values)
-                ]
-            else:
-                filtered = filtered.iloc[0:0]
-            if len(selected_values) != len(options):
-                active_filters[col] = selected_values
-
-    return filtered, active_filters
-
-
-def selected_data_summary(
-    row: pd.Series, file_records: list[dict], selected_sample_ids: set[str]
-) -> pd.DataFrame:
-    rows = []
-    selected_count = len(selected_sample_ids)
-    for record in file_records:
-        path = dataset_file(row, record["role"])
-        if not path or not path.exists():
-            continue
-        try:
-            table = read_dataset_table(path)
-        except Exception:
-            continue
-        if "sample_id" in table.columns:
-            available = set(table["sample_id"].astype(str)) & selected_sample_ids
-            rows.append(
-                {
-                    "Data layer": record["category"],
-                    "File role": record["label"],
-                    "Samples available": f"{len(available):,} / {selected_count:,}",
-                    "Features / attributes": max(table.shape[1] - 1, 0),
-                    "File": record["filename"],
-                }
-            )
-        else:
-            rows.append(
-                {
-                    "Data layer": record["category"],
-                    "File role": record["label"],
-                    "Samples available": "Reference table",
-                    "Features / attributes": table.shape[1],
-                    "File": record["filename"],
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def sample_level_ids(row: pd.Series, role: str) -> set[str]:
+def sample_level_ids(row: pd.Series, role: str = "sample_metadata") -> set[str]:
     path = dataset_file(row, role)
     if not path or not path.exists():
         return set()
@@ -553,6 +428,355 @@ def sample_level_ids(row: pd.Series, role: str) -> set[str]:
     if "sample_id" not in table:
         return set()
     return set(table["sample_id"].astype(str))
+
+
+TECHNICAL_METADATA_FIELDS = {
+    "patient_id",
+    "sample_id",
+    "stool_sample_id",
+    "donor_id",
+    "pair_id",
+    "experiment_id",
+    "project_id",
+    "dataset_id",
+    "feature_id",
+    "filename",
+    "file_name",
+    "file_path",
+    "path",
+    "uuid",
+    "hash",
+    "index",
+    "url",
+}
+
+
+def metadata_role_tables(row: pd.Series) -> list[tuple[str, str, pd.DataFrame]]:
+    tables = []
+    for role, label in [
+        ("clinical_metadata", "Clinical metadata"),
+        ("sample_metadata", "Sample metadata"),
+    ]:
+        path = dataset_file(row, role)
+        if not path or not path.exists():
+            continue
+        try:
+            tables.append((role, label, read_dataset_table(path)))
+        except Exception:
+            continue
+    return tables
+
+
+def useful_metadata_columns(metadata: pd.DataFrame) -> list[str]:
+    useful = []
+    for column in metadata.columns:
+        normalized = normalize_column_name(column)
+        if (
+            normalized in TECHNICAL_METADATA_FIELDS
+            or normalized.endswith("_id")
+            or normalized.endswith("_unit")
+        ):
+            continue
+
+        series = metadata[column]
+        non_missing = series.dropna()
+        if non_missing.empty:
+            continue
+
+        if non_missing.nunique() <= 1:
+            continue
+
+        if pd.api.types.is_numeric_dtype(non_missing):
+            useful.append(column)
+            continue
+
+        if non_missing.nunique() <= 30:
+            useful.append(column)
+    return useful
+
+
+def format_metadata_number(value) -> str:
+    if pd.isna(value):
+        return "NA"
+
+    number = float(value)
+    if number.is_integer():
+        return f"{number:.0f}"
+    return f"{number:.2f}".rstrip("0").rstrip(".")
+
+
+def format_metadata_percent(value) -> str:
+    if pd.isna(value):
+        return "NA"
+
+    percent = float(value) * 100
+    return f"{percent:.2f}".rstrip("0").rstrip(".") + "%"
+
+
+def format_metadata_unit(unit: str | None) -> str | None:
+    if not unit:
+        return None
+    return str(unit).strip().replace("*", "·") or None
+
+
+def metadata_column_unit(metadata: pd.DataFrame, column: str) -> str | None:
+    unit_column = f"{column}_unit"
+    if unit_column not in metadata:
+        normalized_unit_column = f"{normalize_column_name(column)}_unit"
+        unit_column = next(
+            (
+                candidate
+                for candidate in metadata.columns
+                if normalize_column_name(candidate) == normalized_unit_column
+            ),
+            None,
+        )
+        if unit_column is None:
+            return None
+
+    units = metadata[unit_column].dropna().astype(str).str.strip()
+    units = units[units != ""].unique()
+    if len(units) != 1:
+        return None
+
+    return format_metadata_unit(units[0])
+
+
+def metadata_display_label(
+    column: str, metadata: pd.DataFrame | None = None, unit: str | None = None
+) -> str:
+    label = display_label(column)
+    if unit is None and metadata is not None:
+        unit = metadata_column_unit(metadata, column)
+    return f"{label} ({unit})" if unit else label
+
+
+def categorical_chart(metadata: pd.DataFrame, column: str):
+    label = metadata_display_label(column, metadata)
+    values = (
+        metadata[column]
+        .where(metadata[column].notna(), MISSING_LABEL)
+        .astype(str)
+        .replace({"": MISSING_LABEL, "nan": MISSING_LABEL, "NaT": MISSING_LABEL})
+    )
+
+    counts = (
+        values.value_counts(dropna=False).rename_axis(column).reset_index(name="count")
+    )
+
+    n_categories = len(counts)
+    counts["_percent_display"] = (
+        counts["count"] / counts["count"].sum()
+    ).map(format_metadata_percent)
+
+    if n_categories <= 5:
+        fig = px.pie(
+            counts,
+            values="count",
+            names=column,
+            hole=0.55,
+            color_discrete_sequence=px.colors.qualitative.Safe,
+        )
+        fig.update_traces(
+            customdata=counts[["_percent_display"]],
+            domain={"x": [0.12, 0.88], "y": [0.24, 0.96]},
+            textposition="inside",
+            text=counts["_percent_display"],
+            textinfo="text",
+            hovertemplate=(
+                "%{label}<br>%{value:,} records<br>%{customdata[0]}<extra></extra>"
+            ),
+        )
+        fig.update_layout(
+            title={"text": label, "font": {"size": 14}},
+            height=250,
+            margin={"l": 4, "r": 4, "t": 42, "b": 70},
+            legend={
+                "orientation": "h",
+                "x": 0.5,
+                "xanchor": "center",
+                "y": -0.04,
+                "font": {"size": 10},
+            },
+            showlegend=True,
+        )
+    else:
+        counts = counts.sort_values("count", ascending=True)
+        fig = px.bar(
+            counts,
+            x="count",
+            y=column,
+            orientation="h",
+            color=column,
+            color_discrete_sequence=px.colors.qualitative.Safe,
+        )
+        fig.update_traces(
+            hovertemplate="%{y}<br>%{x:,} records<extra></extra>",
+        )
+        fig.update_layout(
+            title={"text": label, "font": {"size": 14}},
+            height=max(250, 32 * n_categories + 80),
+            margin={"l": 8, "r": 8, "t": 44, "b": 24},
+            xaxis_title=None,
+            yaxis_title=None,
+            showlegend=False,
+        )
+        fig.update_xaxes(tickformat=",d")
+
+    return fig
+
+
+DISCRETE_NUMERIC_HINTS = (
+    "count",
+    "grade",
+    "score",
+    "stage",
+    "type",
+    "rank",
+    "cycle",
+    "replicate",
+    "copies",
+)
+
+CONTINUOUS_NUMERIC_HINTS = (
+    "age",
+    "auc",
+    "bmi",
+    "body",
+    "concentration",
+    "dose",
+    "height",
+    "level",
+    "measurement",
+    "weight",
+)
+
+
+def discrete_numeric_category(column: str, values: pd.Series) -> bool:
+    normalized = normalize_column_name(column)
+    if any(hint in normalized for hint in CONTINUOUS_NUMERIC_HINTS):
+        return False
+    if not any(hint in normalized for hint in DISCRETE_NUMERIC_HINTS):
+        return False
+    if values.nunique() > 12:
+        return False
+    return values.astype(float).map(float.is_integer).all()
+
+
+def numeric_chart(metadata: pd.DataFrame, column: str):
+    values = pd.to_numeric(metadata[column], errors="coerce")
+    valid = values.dropna()
+    missing_count = int(values.isna().sum())
+    if valid.empty:
+        return None
+
+    n_valid = len(valid)
+    label = metadata_display_label(column, metadata)
+
+    if discrete_numeric_category(column, valid):
+        counts = (
+            valid.value_counts()
+            .sort_index()
+            .rename_axis(column)
+            .reset_index(name="count")
+        )
+        counts["_display_value"] = counts[column].map(format_metadata_number)
+        fig = px.bar(
+            counts,
+            x=column,
+            y="count",
+            custom_data=["_display_value"],
+        )
+        fig.update_traces(
+            hovertemplate=(
+                f"{label}: %{{customdata[0]}}<br>"
+                "Records: %{y:,}"
+                "<extra></extra>"
+            ),
+        )
+    elif n_valid <= 12:
+        plot_data = pd.DataFrame({column: valid, "_row": ""})
+        plot_data["_display_value"] = plot_data[column].map(format_metadata_number)
+        fig = px.strip(
+            plot_data,
+            x=column,
+            y="_row",
+            custom_data=["_display_value"],
+        )
+        fig.update_traces(
+            jitter=0.15,
+            marker={"size": 8},
+            hovertemplate=f"{label}: %{{customdata[0]}}<extra></extra>",
+        )
+        fig.update_yaxes(showticklabels=False, title=None)
+    else:
+        plot_data = pd.DataFrame({column: valid})
+        plot_data["_display_value"] = plot_data[column].map(format_metadata_number)
+        fig = px.box(
+            plot_data,
+            x=column,
+            points="all",
+            custom_data=["_display_value"],
+        )
+        fig.update_traces(
+            jitter=0.25,
+            pointpos=0,
+            hovertemplate=f"{label}: %{{customdata[0]}}<extra></extra>",
+        )
+
+    title = label
+    if missing_count:
+        title += f"<br><sup>{missing_count:,} missing</sup>"
+
+    fig.update_layout(
+        title={"text": title, "font": {"size": 14}},
+        height=230,
+        margin={"l": 8, "r": 8, "t": 52, "b": 28},
+        xaxis_title=None,
+        yaxis_title=None,
+        showlegend=False,
+    )
+    fig.update_xaxes(tickformat=".2~f")
+    return fig
+
+
+def render_metadata_visual_overview(row: pd.Series) -> None:
+    tables = metadata_role_tables(row)
+    if not tables:
+        st.info("No clinical or sample metadata file is available for this dataset.")
+        return
+
+    for role, label, metadata in tables:
+        useful_columns = useful_metadata_columns(metadata)
+        if not useful_columns:
+            continue
+
+        subset = metadata[useful_columns]
+        categorical_fields = categorical_metadata_columns(subset, max_unique=30)
+        numeric_fields = numeric_metadata_columns(subset)
+        fields = sorted(
+            [*categorical_fields, *numeric_fields],
+            key=lambda field: display_label(field).lower(),
+        )
+        if not fields:
+            continue
+
+        st.markdown(f"**{label}**")
+        for offset in range(0, len(fields), 4):
+            columns = st.columns(4)
+            for container, field in zip(columns, fields[offset : offset + 4]):
+                with container:
+                    if field in categorical_fields:
+                        fig = categorical_chart(metadata, field)
+                    else:
+                        fig = numeric_chart(metadata, field)
+
+                    if fig is not None:
+                        st.plotly_chart(
+                            fig,
+                            use_container_width=True,
+                            key=f"metadata_overview_{role}_{field}",
+                        )
 
 
 def normalize_column_name(name: str) -> str:
@@ -592,41 +816,6 @@ def detect_table_structure(role: str, data: pd.DataFrame) -> dict:
             " · ".join(identifiers) if identifiers else "identifier not detected"
         ),
     }
-
-
-def render_file_preview_tab(
-    role: str,
-    filename: str,
-    dimensions: str,
-    data: pd.DataFrame,
-    dataset_id: str,
-) -> None:
-    detection = detect_table_structure(role, data)
-
-    st.markdown(f"`{filename}` · {data.shape[0]:,} rows × {data.shape[1]:,} columns")
-
-    if detection.get("identifier"):
-        st.caption(f"Identifier: {detection['identifier']}")
-
-    with st.expander("Preview first 10 rows"):
-        st.dataframe(
-            data.head(10),
-            width="stretch",
-            hide_index=True,
-        )
-
-        st.download_button(
-            label="Download full selected table",
-            data=dataframe_csv(data),
-            file_name=export_filename(
-                dataset_id,
-                f"data_explorer_{role}",
-                "full",
-                "csv",
-            ),
-            mime="text/csv",
-            key=f"download_{dataset_id}_{role}",
-        )
 
 
 catalogue = discover_datasets()
@@ -722,185 +911,14 @@ if analyses:
 else:
     st.info("No analysis template is currently mapped to this file combination.")
 
-st.subheader("Explore this dataset")
-role_options = [record["role"] for record in file_records]
-if not role_options:
-    st.warning("No files are registered for this dataset.")
-    st.stop()
+st.subheader("Metadata overview")
+render_metadata_visual_overview(row)
 
-role_lookup = {record["role"]: record for record in file_records}
-tabs = st.tabs([role_lookup[role]["label"] for role in role_options])
-for tab, role in zip(tabs, role_options):
-    with tab:
-        path = dataset_file(row, role)
-        if path and path.exists():
-            full_data = read_dataset_table(path)
-            selected_record = role_lookup[role]
-            render_file_preview_tab(
-                role,
-                selected_record["filename"],
-                selected_record["dimensions"],
-                full_data,
-                dataset_id,
-            )
-        else:
-            st.warning("The selected file is listed in metadata but is unavailable.")
-
-with st.expander("Common identifiers", expanded=False):
-    identifiers = identifier_table(row)
-    if identifiers.empty:
-        st.write("Common identifier: Not determined from the available example files.")
-    else:
-        st.dataframe(identifiers, width="stretch", hide_index=True)
-
-st.subheader("Metadata summary")
-if analysis_metadata.empty:
-    st.info("No sample-level metadata file is available for this dataset.")
-else:
-    st.caption(
-        "Attribute levels and ranges are calculated from sample-level metadata, "
-        "with safely linkable clinical metadata added when available."
-    )
-    st.dataframe(
-        summarize_metadata_attributes(analysis_metadata),
-        width="stretch",
-        hide_index=True,
-    )
-
-st.subheader("Filter samples for analysis")
-if analysis_metadata.empty or "sample_id" not in analysis_metadata:
-    selected_sample_ids = set()
-    active_filters = {}
-    st.info("Sample filtering requires sample-level metadata with `sample_id`.")
-
-else:
-    eligible_columns = eligible_filter_columns(analysis_metadata)
-
-    if "analysis_filter_rows" not in st.session_state:
-        st.session_state["analysis_filter_rows"] = [0]
-
-    active_filters = {}
-
-    for filter_id in st.session_state["analysis_filter_rows"]:
-        c1, c2, c3 = st.columns([2, 5, 0.6])
-
-        with c1:
-            column = st.selectbox(
-                "Metadata field",
-                ["— Select —", *eligible_columns],
-                key=f"analysis_filter_column_{filter_id}",
-                label_visibility="collapsed",
-            )
-
-        with c2:
-            if column != "— Select —":
-                series = analysis_metadata[column]
-
-                if pd.api.types.is_numeric_dtype(series):
-                    min_value = float(series.min())
-                    max_value = float(series.max())
-
-                    value = st.slider(
-                        column,
-                        min_value=min_value,
-                        max_value=max_value,
-                        value=(min_value, max_value),
-                        key=f"analysis_filter_value_{filter_id}",
-                        label_visibility="collapsed",
-                    )
-
-                    active_filters[column] = value
-
-                else:
-                    options = sorted(series.dropna().astype(str).unique())
-
-                    value = st.multiselect(
-                        column,
-                        options,
-                        default=options,
-                        key=f"analysis_filter_value_{filter_id}",
-                        label_visibility="collapsed",
-                    )
-
-                    active_filters[column] = value
-
-        with c3:
-            if st.button(
-                "＋",
-                key=f"add_analysis_filter_{filter_id}",
-                help="Add another metadata filter",
-            ):
-                next_id = max(st.session_state["analysis_filter_rows"]) + 1
-                st.session_state["analysis_filter_rows"].append(next_id)
-                st.rerun()
-
-    filtered_metadata = analysis_metadata.copy()
-    for column, value in active_filters.items():
-
-        if pd.api.types.is_numeric_dtype(analysis_metadata[column]):
-            low, high = value
-            filtered_metadata = filtered_metadata[
-                filtered_metadata[column].between(low, high)
-            ]
-
-        else:
-            filtered_metadata = filtered_metadata[
-                filtered_metadata[column].astype(str).isin(value)
-            ]
-
-    selected_sample_ids = set(filtered_metadata["sample_id"].astype(str))
-
-    if st.button("Reset filters", key="reset_analysis_filters"):
-        for key in list(st.session_state.keys()):
-            if key.startswith("analysis_filter_column_") or key.startswith(
-                "analysis_filter_value_"
-            ):
-                del st.session_state[key]
-
-        st.session_state["analysis_filter_rows"] = [0]
-        st.rerun()
+selected_sample_ids = sample_level_ids(row)
+active_filters = {}
 
 
 st.session_state["selected_project_id"] = row.project_id
 st.session_state["selected_dataset_id"] = dataset_id
 st.session_state["selected_sample_ids"] = sorted(selected_sample_ids)
 st.session_state["active_sample_filters"] = active_filters
-
-st.subheader("Data ready for analysis")
-if selected_sample_ids:
-    st.markdown(f"Selected cohort: **{len(selected_sample_ids):,} samples**")
-
-    data_ready_tables = {}
-
-    def load_data_ready_table(file_role: str) -> pd.DataFrame | None:
-        if file_role not in data_ready_tables:
-            path = dataset_file(row, file_role)
-            data_ready_tables[file_role] = (
-                read_dataset_table(path) if path and path.exists() else None
-            )
-        return data_ready_tables[file_role]
-
-    data_ready_rows = build_data_ready_rows(
-        records=file_records,
-        selected_sample_ids=selected_sample_ids,
-        table_loader=load_data_ready_table,
-    )
-    render_data_ready_table(data_ready_rows)
-
-    for message in analysis_intersection_messages(
-        {role: table for role, table in data_ready_tables.items() if table is not None},
-        selected_sample_ids,
-    ):
-        st.caption(message)
-else:
-    st.info("No samples are currently selected for analysis.")
-
-with st.expander("References & visual resources", expanded=False):
-    st.write(
-        "The Data Explorer schema view is generated dynamically from repository "
-        "dataset metadata and rendered with app-local HTML/CSS."
-    )
-    st.write(
-        "No third-party static visual assets are used in this Data Explorer "
-        "visualization."
-    )

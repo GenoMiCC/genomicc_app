@@ -1,91 +1,91 @@
 feature_id,metabolite_name,HMDB_subclass,annotation_confidence,HMDB_id,HMDB_class,HMDB_superclass,feature_role,parent_drug_id,candidate_relationship
-example_metabolite_001,Example metabolite 1,Demo subclass 1,demo,,Demo class 1,Lipids,parent_drug,example_drug_01,synthetic parent feature
-example_metabolite_002,Example metabolite 2,Demo subclass 2,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_01,synthetic candidate association
-example_metabolite_003,Example metabolite 3,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_01,synthetic candidate association
-example_metabolite_004,Example metabolite 4,Demo subclass 4,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_02,synthetic parent feature
-example_metabolite_005,Example metabolite 5,Demo subclass 5,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_02,synthetic candidate association
-example_metabolite_006,Example metabolite 6,Demo subclass 6,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_02,synthetic candidate association
-example_metabolite_007,Example metabolite 7,Demo subclass 7,demo,,Demo class 7,Organic acids,parent_drug,example_drug_03,synthetic parent feature
-example_metabolite_008,Example metabolite 8,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_03,synthetic candidate association
-example_metabolite_009,Example metabolite 9,Demo subclass 9,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_03,synthetic candidate association
-example_metabolite_010,Example metabolite 10,Demo subclass 10,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_04,synthetic parent feature
-example_metabolite_011,Example metabolite 11,Demo subclass 11,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_04,synthetic candidate association
-example_metabolite_012,Example metabolite 12,Demo subclass 12,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_04,synthetic candidate association
-example_metabolite_013,Example metabolite 13,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,parent_drug,example_drug_05,synthetic parent feature
-example_metabolite_014,Example metabolite 14,Demo subclass 14,demo,,Demo class 14,Benzenoids,candidate_drug_metabolite,example_drug_05,synthetic candidate association
-example_metabolite_015,Example metabolite 15,Demo subclass 15,demo,,Demo class 15,Nucleosides,candidate_drug_metabolite,example_drug_05,synthetic candidate association
-example_metabolite_016,Example metabolite 16,Demo subclass 16,demo,,Demo class 1,Lipids,parent_drug,example_drug_06,synthetic parent feature
-example_metabolite_017,Example metabolite 17,Demo subclass 17,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_06,synthetic candidate association
-example_metabolite_018,Example metabolite 18,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_06,synthetic candidate association
-example_metabolite_019,Example metabolite 19,Demo subclass 19,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_07,synthetic parent feature
-example_metabolite_020,Example metabolite 20,Demo subclass 20,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_07,synthetic candidate association
-example_metabolite_021,Example metabolite 21,Demo subclass 21,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_07,synthetic candidate association
-example_metabolite_022,Example metabolite 22,Demo subclass 22,demo,,Demo class 7,Organic acids,parent_drug,example_drug_08,synthetic parent feature
-example_metabolite_023,Example metabolite 23,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_08,synthetic candidate association
-example_metabolite_024,Example metabolite 24,Demo subclass 24,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_08,synthetic candidate association
-example_metabolite_025,Example metabolite 25,Demo subclass 25,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_09,synthetic parent feature
-example_metabolite_026,Example metabolite 26,Demo subclass 26,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_09,synthetic candidate association
-example_metabolite_027,Example metabolite 27,Demo subclass 27,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_09,synthetic candidate association
-example_metabolite_028,Example metabolite 28,Demo subclass 28,demo,,Demo class 13,Organoheterocyclics,parent_drug,example_drug_10,synthetic parent feature
-example_metabolite_029,Example metabolite 29,Demo subclass 29,demo,,Demo class 14,Benzenoids,candidate_drug_metabolite,example_drug_10,synthetic candidate association
-example_metabolite_030,Example metabolite 30,Demo subclass 30,demo,,Demo class 15,Nucleosides,candidate_drug_metabolite,example_drug_10,synthetic candidate association
-example_metabolite_031,Example metabolite 31,Demo subclass 1,demo,,Demo class 1,Lipids,parent_drug,example_drug_11,synthetic parent feature
-example_metabolite_032,Example metabolite 32,Demo subclass 2,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_11,synthetic candidate association
-example_metabolite_033,Example metabolite 33,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_11,synthetic candidate association
-example_metabolite_034,Example metabolite 34,Demo subclass 4,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_12,synthetic parent feature
-example_metabolite_035,Example metabolite 35,Demo subclass 5,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_12,synthetic candidate association
-example_metabolite_036,Example metabolite 36,Demo subclass 6,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_12,synthetic candidate association
-example_metabolite_037,Example metabolite 37,Demo subclass 7,demo,,Demo class 7,Organic acids,parent_drug,example_drug_13,synthetic parent feature
-example_metabolite_038,Example metabolite 38,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_13,synthetic candidate association
-example_metabolite_039,Example metabolite 39,Demo subclass 9,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_13,synthetic candidate association
-example_metabolite_040,Example metabolite 40,Demo subclass 10,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_14,synthetic parent feature
-example_metabolite_041,Example metabolite 41,Demo subclass 11,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_14,synthetic candidate association
-example_metabolite_042,Example metabolite 42,Demo subclass 12,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_14,synthetic candidate association
-example_metabolite_043,Example metabolite 43,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,parent_drug,example_drug_15,synthetic parent feature
-example_metabolite_044,Example metabolite 44,Demo subclass 14,demo,,Demo class 14,Benzenoids,candidate_drug_metabolite,example_drug_15,synthetic candidate association
-example_metabolite_045,Example metabolite 45,Demo subclass 15,demo,,Demo class 15,Nucleosides,candidate_drug_metabolite,example_drug_15,synthetic candidate association
-example_metabolite_046,Example metabolite 46,Demo subclass 16,demo,,Demo class 1,Lipids,parent_drug,example_drug_16,synthetic parent feature
-example_metabolite_047,Example metabolite 47,Demo subclass 17,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_16,synthetic candidate association
-example_metabolite_048,Example metabolite 48,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_16,synthetic candidate association
-example_metabolite_049,Example metabolite 49,Demo subclass 19,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_17,synthetic parent feature
-example_metabolite_050,Example metabolite 50,Demo subclass 20,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_17,synthetic candidate association
-example_metabolite_051,Example metabolite 51,Demo subclass 21,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_17,synthetic candidate association
-example_metabolite_052,Example metabolite 52,Demo subclass 22,demo,,Demo class 7,Organic acids,parent_drug,example_drug_18,synthetic parent feature
-example_metabolite_053,Example metabolite 53,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_18,synthetic candidate association
-example_metabolite_054,Example metabolite 54,Demo subclass 24,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_18,synthetic candidate association
-example_metabolite_055,Example metabolite 55,Demo subclass 25,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_19,synthetic parent feature
-example_metabolite_056,Example metabolite 56,Demo subclass 26,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_19,synthetic candidate association
-example_metabolite_057,Example metabolite 57,Demo subclass 27,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_19,synthetic candidate association
-example_metabolite_058,Example metabolite 58,Demo subclass 28,demo,,Demo class 13,Organoheterocyclics,parent_drug,example_drug_20,synthetic parent feature
-example_metabolite_059,Example metabolite 59,Demo subclass 29,demo,,Demo class 14,Benzenoids,candidate_drug_metabolite,example_drug_20,synthetic candidate association
-example_metabolite_060,Example metabolite 60,Demo subclass 30,demo,,Demo class 15,Nucleosides,candidate_drug_metabolite,example_drug_20,synthetic candidate association
-example_metabolite_061,Example metabolite 61,Demo subclass 1,demo,,Demo class 1,Lipids,parent_drug,example_drug_21,synthetic parent feature
-example_metabolite_062,Example metabolite 62,Demo subclass 2,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_21,synthetic candidate association
-example_metabolite_063,Example metabolite 63,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_21,synthetic candidate association
-example_metabolite_064,Example metabolite 64,Demo subclass 4,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_22,synthetic parent feature
-example_metabolite_065,Example metabolite 65,Demo subclass 5,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_22,synthetic candidate association
-example_metabolite_066,Example metabolite 66,Demo subclass 6,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_22,synthetic candidate association
-example_metabolite_067,Example metabolite 67,Demo subclass 7,demo,,Demo class 7,Organic acids,parent_drug,example_drug_23,synthetic parent feature
-example_metabolite_068,Example metabolite 68,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_23,synthetic candidate association
-example_metabolite_069,Example metabolite 69,Demo subclass 9,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_23,synthetic candidate association
-example_metabolite_070,Example metabolite 70,Demo subclass 10,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_24,synthetic parent feature
-example_metabolite_071,Example metabolite 71,Demo subclass 11,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_24,synthetic candidate association
-example_metabolite_072,Example metabolite 72,Demo subclass 12,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_24,synthetic candidate association
-example_metabolite_073,Example metabolite 73,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,parent_drug,example_drug_25,synthetic parent feature
-example_metabolite_074,Example metabolite 74,Demo subclass 14,demo,,Demo class 14,Benzenoids,candidate_drug_metabolite,example_drug_25,synthetic candidate association
-example_metabolite_075,Example metabolite 75,Demo subclass 15,demo,,Demo class 15,Nucleosides,candidate_drug_metabolite,example_drug_25,synthetic candidate association
-example_metabolite_076,Example metabolite 76,Demo subclass 16,demo,,Demo class 1,Lipids,parent_drug,example_drug_26,synthetic parent feature
-example_metabolite_077,Example metabolite 77,Demo subclass 17,demo,,Demo class 2,Organic acids,candidate_drug_metabolite,example_drug_26,synthetic candidate association
-example_metabolite_078,Example metabolite 78,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,candidate_drug_metabolite,example_drug_26,synthetic candidate association
-example_metabolite_079,Example metabolite 79,Demo subclass 19,demo,,Demo class 4,Benzenoids,parent_drug,example_drug_27,synthetic parent feature
-example_metabolite_080,Example metabolite 80,Demo subclass 20,demo,,Demo class 5,Nucleosides,candidate_drug_metabolite,example_drug_27,synthetic candidate association
-example_metabolite_081,Example metabolite 81,Demo subclass 21,demo,,Demo class 6,Lipids,candidate_drug_metabolite,example_drug_27,synthetic candidate association
-example_metabolite_082,Example metabolite 82,Demo subclass 22,demo,,Demo class 7,Organic acids,parent_drug,example_drug_28,synthetic parent feature
-example_metabolite_083,Example metabolite 83,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,candidate_drug_metabolite,example_drug_28,synthetic candidate association
-example_metabolite_084,Example metabolite 84,Demo subclass 24,demo,,Demo class 9,Benzenoids,candidate_drug_metabolite,example_drug_28,synthetic candidate association
-example_metabolite_085,Example metabolite 85,Demo subclass 25,demo,,Demo class 10,Nucleosides,parent_drug,example_drug_29,synthetic parent feature
-example_metabolite_086,Example metabolite 86,Demo subclass 26,demo,,Demo class 11,Lipids,candidate_drug_metabolite,example_drug_29,synthetic candidate association
-example_metabolite_087,Example metabolite 87,Demo subclass 27,demo,,Demo class 12,Organic acids,candidate_drug_metabolite,example_drug_29,synthetic candidate association
+example_metabolite_001,Example metabolite 1,Demo subclass 1,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_002,Example metabolite 2,Demo subclass 2,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_003,Example metabolite 3,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_004,Example metabolite 4,Demo subclass 4,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_005,Example metabolite 5,Demo subclass 5,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_006,Example metabolite 6,Demo subclass 6,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_007,Example metabolite 7,Demo subclass 7,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_008,Example metabolite 8,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_009,Example metabolite 9,Demo subclass 9,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_010,Example metabolite 10,Demo subclass 10,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_011,Example metabolite 11,Demo subclass 11,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_012,Example metabolite 12,Demo subclass 12,demo,,Demo class 12,Organic acids,other_metabolite,,
+example_metabolite_013,Example metabolite 13,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
+example_metabolite_014,Example metabolite 14,Demo subclass 14,demo,,Demo class 14,Benzenoids,other_metabolite,,
+example_metabolite_015,Example metabolite 15,Demo subclass 15,demo,,Demo class 15,Nucleosides,other_metabolite,,
+example_metabolite_016,Example metabolite 16,Demo subclass 16,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_017,Example metabolite 17,Demo subclass 17,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_018,Example metabolite 18,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_019,Example metabolite 19,Demo subclass 19,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_020,Example metabolite 20,Demo subclass 20,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_021,Example metabolite 21,Demo subclass 21,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_022,Example metabolite 22,Demo subclass 22,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_023,Example metabolite 23,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_024,Example metabolite 24,Demo subclass 24,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_025,Example metabolite 25,Demo subclass 25,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_026,Example metabolite 26,Demo subclass 26,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_027,Example metabolite 27,Demo subclass 27,demo,,Demo class 12,Organic acids,other_metabolite,,
+example_metabolite_028,Example metabolite 28,Demo subclass 28,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
+example_metabolite_029,Example metabolite 29,Demo subclass 29,demo,,Demo class 14,Benzenoids,other_metabolite,,
+example_metabolite_030,Example metabolite 30,Demo subclass 30,demo,,Demo class 15,Nucleosides,other_metabolite,,
+example_metabolite_031,Example metabolite 31,Demo subclass 1,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_032,Example metabolite 32,Demo subclass 2,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_033,Example metabolite 33,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_034,Example metabolite 34,Demo subclass 4,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_035,Example metabolite 35,Demo subclass 5,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_036,Example metabolite 36,Demo subclass 6,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_037,Example metabolite 37,Demo subclass 7,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_038,Example metabolite 38,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_039,Example metabolite 39,Demo subclass 9,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_040,Example metabolite 40,Demo subclass 10,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_041,Example metabolite 41,Demo subclass 11,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_042,Example metabolite 42,Demo subclass 12,demo,,Demo class 12,Organic acids,other_metabolite,,
+example_metabolite_043,Example metabolite 43,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
+example_metabolite_044,Example metabolite 44,Demo subclass 14,demo,,Demo class 14,Benzenoids,other_metabolite,,
+example_metabolite_045,Example metabolite 45,Demo subclass 15,demo,,Demo class 15,Nucleosides,other_metabolite,,
+example_metabolite_046,Example metabolite 46,Demo subclass 16,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_047,Example metabolite 47,Demo subclass 17,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_048,Example metabolite 48,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_049,Example metabolite 49,Demo subclass 19,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_050,Example metabolite 50,Demo subclass 20,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_051,Example metabolite 51,Demo subclass 21,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_052,Example metabolite 52,Demo subclass 22,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_053,Example metabolite 53,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_054,Example metabolite 54,Demo subclass 24,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_055,Example metabolite 55,Demo subclass 25,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_056,Example metabolite 56,Demo subclass 26,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_057,Example metabolite 57,Demo subclass 27,demo,,Demo class 12,Organic acids,other_metabolite,,
+example_metabolite_058,Example metabolite 58,Demo subclass 28,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
+example_metabolite_059,Example metabolite 59,Demo subclass 29,demo,,Demo class 14,Benzenoids,other_metabolite,,
+example_metabolite_060,Example metabolite 60,Demo subclass 30,demo,,Demo class 15,Nucleosides,other_metabolite,,
+example_metabolite_061,Example metabolite 61,Demo subclass 1,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_062,Example metabolite 62,Demo subclass 2,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_063,Example metabolite 63,Demo subclass 3,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_064,Example metabolite 64,Demo subclass 4,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_065,Example metabolite 65,Demo subclass 5,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_066,Example metabolite 66,Demo subclass 6,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_067,Example metabolite 67,Demo subclass 7,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_068,Example metabolite 68,Demo subclass 8,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_069,Example metabolite 69,Demo subclass 9,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_070,Example metabolite 70,Demo subclass 10,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_071,Example metabolite 71,Demo subclass 11,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_072,Example metabolite 72,Demo subclass 12,demo,,Demo class 12,Organic acids,other_metabolite,,
+example_metabolite_073,Example metabolite 73,Demo subclass 13,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
+example_metabolite_074,Example metabolite 74,Demo subclass 14,demo,,Demo class 14,Benzenoids,other_metabolite,,
+example_metabolite_075,Example metabolite 75,Demo subclass 15,demo,,Demo class 15,Nucleosides,other_metabolite,,
+example_metabolite_076,Example metabolite 76,Demo subclass 16,demo,,Demo class 1,Lipids,other_metabolite,,
+example_metabolite_077,Example metabolite 77,Demo subclass 17,demo,,Demo class 2,Organic acids,other_metabolite,,
+example_metabolite_078,Example metabolite 78,Demo subclass 18,demo,,Demo class 3,Organoheterocyclics,other_metabolite,,
+example_metabolite_079,Example metabolite 79,Demo subclass 19,demo,,Demo class 4,Benzenoids,other_metabolite,,
+example_metabolite_080,Example metabolite 80,Demo subclass 20,demo,,Demo class 5,Nucleosides,other_metabolite,,
+example_metabolite_081,Example metabolite 81,Demo subclass 21,demo,,Demo class 6,Lipids,other_metabolite,,
+example_metabolite_082,Example metabolite 82,Demo subclass 22,demo,,Demo class 7,Organic acids,other_metabolite,,
+example_metabolite_083,Example metabolite 83,Demo subclass 23,demo,,Demo class 8,Organoheterocyclics,other_metabolite,,
+example_metabolite_084,Example metabolite 84,Demo subclass 24,demo,,Demo class 9,Benzenoids,other_metabolite,,
+example_metabolite_085,Example metabolite 85,Demo subclass 25,demo,,Demo class 10,Nucleosides,other_metabolite,,
+example_metabolite_086,Example metabolite 86,Demo subclass 26,demo,,Demo class 11,Lipids,other_metabolite,,
+example_metabolite_087,Example metabolite 87,Demo subclass 27,demo,,Demo class 12,Organic acids,other_metabolite,,
 example_metabolite_088,Example metabolite 88,Demo subclass 28,demo,,Demo class 13,Organoheterocyclics,other_metabolite,,
 example_metabolite_089,Example metabolite 89,Demo subclass 29,demo,,Demo class 14,Benzenoids,other_metabolite,,
 example_metabolite_090,Example metabolite 90,Demo subclass 30,demo,,Demo class 15,Nucleosides,other_metabolite,,
