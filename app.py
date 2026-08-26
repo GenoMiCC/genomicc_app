@@ -33,6 +33,11 @@ pages = {
             icon="🧬",
         ),
         st.Page(
+            "pages/10_Metabolite_Microbe_Explorer.py",
+            title="Metabolite-Microbe Explorer",
+            icon="🧫",
+        ),
+        st.Page(
             "pages/9_Help_And_Data_Guide.py",
             title="Help And Data Guide",
             icon="📖",

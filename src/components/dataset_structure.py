@@ -15,6 +15,11 @@ ROLE_DETAILS = {
     "taxonomy": ("Microbiome", "Taxonomy annotation"),
     "metabolomics": ("Metabolomics", "Metabolite feature table"),
     "metabolite_annotations": ("Metabolomics", "Metabolite annotation"),
+    "microbe_metabolite": (
+        "Microbe-metabolite",
+        "Microbe-metabolite measurement table",
+    ),
+    "strain_metadata": ("Microbe-metabolite", "Strain metadata"),
     "transcriptomics": ("Transcriptomics", "Transcriptomics table"),
     "rnaseq": ("Transcriptomics", "RNA-seq table"),
     "riboseq": ("Transcriptomics", "Ribo-seq table"),
@@ -47,6 +52,7 @@ CATEGORY_ORDER = [
     "Metadata",
     "Microbiome",
     "Metabolomics",
+    "Microbe-metabolite",
     "Transcriptomics",
     "Proteomics",
     "Epigenomics",
@@ -94,6 +100,18 @@ def table_dimension_text(role: str, data: pd.DataFrame) -> str:
 
     if role == "metabolite_annotations":
         return f"{rows:,} metabolites × {attributes:,} attributes"
+
+    if role == "microbe_metabolite":
+        metabolites = data["metabolite"].nunique() if "metabolite" in data else rows
+        strains = (
+            data["species_or_strain"].nunique()
+            if "species_or_strain" in data
+            else rows
+        )
+        return f"{strains:,} strains × {metabolites:,} metabolites"
+
+    if role == "strain_metadata":
+        return f"{rows:,} strains × {attributes:,} attributes"
 
     if role == "drug_metadata":
         return f"{rows:,} drugs × {attributes:,} attributes"
@@ -145,6 +163,16 @@ def structure_dimension_text(role: str, data: pd.DataFrame) -> str:
         return f"{rows:,} × {attributes:,} taxonomy fields"
     if role == "metabolite_annotations":
         return f"{rows:,} × {attributes:,} annotation fields"
+    if role == "microbe_metabolite":
+        metabolites = data["metabolite"].nunique() if "metabolite" in data else rows
+        strains = (
+            data["species_or_strain"].nunique()
+            if "species_or_strain" in data
+            else rows
+        )
+        return f"{strains:,} strains × {metabolites:,} metabolites"
+    if role == "strain_metadata":
+        return f"{rows:,} × {attributes:,} strain fields"
     if role == "drug_metadata":
         return f"{rows:,} × {attributes:,} drug attributes"
     if "sample_id" in data:
@@ -201,6 +229,12 @@ def _category_theme(category: str) -> dict[str, str]:
             "soft": "#f5f3ff",
             "border": "#ddd6fe",
             "text": "#5b21b6",
+        },
+        "Microbe-metabolite": {
+            "base": "#c2410c",
+            "soft": "#fff7ed",
+            "border": "#fed7aa",
+            "text": "#7c2d12",
         },
         "Transcriptomics": {
             "base": "#4f46e5",

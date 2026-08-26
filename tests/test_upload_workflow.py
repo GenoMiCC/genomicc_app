@@ -1,8 +1,14 @@
+from io import BytesIO
 from pathlib import Path
 import pandas as pd
 from src.data.ingestion import (
+    canonicalize_microbe_metabolite_table,
+    detect_microbe_metabolite_structure,
     load_example_upload_bundle,
     persist_temporary_dataset,
+    read_processed_file,
+    suggest_microbe_metabolite_column,
+    validate_microbe_metabolite_experiment,
     validate_upload_bundle,
 )
 from src.data.loaders import load_dataset_matrix, load_dataset_role
@@ -169,6 +175,110 @@ def test_at_least_one_omics_table_is_required():
     report = validate_upload_bundle(meta)
     assert not report["valid"]
     assert "at least one" in report["errors"][0].lower()
+
+
+def microbe_metabolite_examples():
+    strains = [f"Strain {i:02d}" for i in range(1, 21)]
+    metabolites = [f"Metabolite {i:02d}" for i in range(1, 11)]
+    rows = []
+    for strain_index, strain in enumerate(strains, start=1):
+        for replicate in ["Rep1", "Rep2"]:
+            for metabolite_index, metabolite in enumerate(metabolites, start=1):
+                rows.append(
+                    {
+                        "compound": metabolite,
+                        "species": strain,
+                        "replicate": replicate,
+                        "index_column": strain,
+                        "concentration_uM": float(strain_index + metabolite_index),
+                    }
+                )
+    long = pd.DataFrame(rows)
+    wide = long.pivot(
+        index=["species", "replicate", "index_column"],
+        columns="compound",
+        values="concentration_uM",
+    ).reset_index()
+    wide.columns.name = None
+    metadata = pd.DataFrame(
+        {
+            "index_column": strains,
+            "growth_condition": ["Anaerobic", "Aerobic"] * 10,
+        }
+    )
+    return long, wide, metadata
+
+
+def test_microbe_metabolite_long_and_wide_canonicalize_equivalently():
+    long, wide, _ = microbe_metabolite_examples()
+    long_mapping = {
+        "metabolite": "compound",
+        "measurement_value": "concentration_uM",
+        "species_or_strain": "species",
+        "connection_id": "index_column",
+        "replicate": "replicate",
+        "sample_name": None,
+    }
+    wide_mapping = {
+        "species_or_strain": "species",
+        "connection_id": "index_column",
+        "replicate": "replicate",
+        "sample_name": None,
+        "metabolite_columns": [col for col in wide.columns if col.startswith("Metabolite")],
+    }
+    long_canonical = canonicalize_microbe_metabolite_table(long, "long", long_mapping)
+    wide_canonical = canonicalize_microbe_metabolite_table(wide, "wide", wide_mapping)
+    sort_cols = ["species_or_strain", "replicate", "metabolite"]
+    pd.testing.assert_frame_equal(
+        long_canonical.sort_values(sort_cols).reset_index(drop=True),
+        wide_canonical.sort_values(sort_cols).reset_index(drop=True),
+    )
+    report = validate_microbe_metabolite_experiment(long_canonical)
+    assert report["valid"]
+    assert report["microbe_metabolite_summary"]["strains"] == 20
+    assert report["microbe_metabolite_summary"]["metabolites"] == 10
+    assert any("Metadata not supplied" in x for x in report["information"])
+
+
+def test_microbe_metabolite_metadata_connection_is_optional_and_counted():
+    long, _, metadata = microbe_metabolite_examples()
+    canonical = canonicalize_microbe_metabolite_table(
+        long,
+        "long",
+        {
+            "metabolite": "compound",
+            "measurement_value": "concentration_uM",
+            "species_or_strain": "species",
+            "connection_id": "index_column",
+            "replicate": "replicate",
+        },
+    )
+    report = validate_microbe_metabolite_experiment(
+        canonical, metadata, metadata_connection_col="index_column"
+    )
+    assert report["valid"]
+    assert report["overlap"]["metadata_matched"] == 20
+    assert report["overlap"]["metadata_unmatched"] == 0
+
+
+def test_microbe_metabolite_detection_and_suggestions_are_rule_based():
+    long, wide, _ = microbe_metabolite_examples()
+    assert detect_microbe_metabolite_structure(long)["format"] == "long"
+    assert detect_microbe_metabolite_structure(wide)["format"] == "wide"
+    assert (
+        suggest_microbe_metabolite_column(["abundance", "concentration"], "measurement_value")
+        == "concentration"
+    )
+    assert suggest_microbe_metabolite_column(["species_name"], "species_or_strain") == "species_name"
+
+
+def test_excel_processed_file_loader_is_shared():
+    _, wide, _ = microbe_metabolite_examples()
+    buffer = BytesIO()
+    wide.to_excel(buffer, index=False)
+    loaded = read_processed_file("microbe_metabolite_wide_example.xlsx", buffer.getvalue())
+    assert loaded.shape == wide.shape
+    assert list(loaded.columns) == list(wide.columns)
 
 
 def test_navigation_titles_are_explicitly_capitalized():

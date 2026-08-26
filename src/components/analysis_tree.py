@@ -76,6 +76,7 @@ def analysis_items_from_roles(
 
     has_microbiome = bool({"microbiome", "amplicon", "wgs"} & linked)
     has_metabolomics = "metabolomics" in linked
+    has_microbe_metabolite = "microbe_metabolite" in linked
     has_paired_metadata = bool({"sample_metadata", "clinical_metadata"} & roles)
 
     if has_microbiome:
@@ -136,6 +137,16 @@ def analysis_items_from_roles(
                 "Category": "Multi-omics",
                 "Analysis": "Microbe–metabolite",
                 "Methods": "Pearson · Spearman · FDR",
+                "Visual": "heatmap",
+            }
+        )
+
+    if has_microbe_metabolite:
+        analyses.append(
+            {
+                "Category": "Multi-omics",
+                "Analysis": "Metabolite–Microbe Explorer",
+                "Methods": "Planned · strain-metabolite",
                 "Visual": "heatmap",
             }
         )

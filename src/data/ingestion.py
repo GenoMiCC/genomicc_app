@@ -12,6 +12,29 @@ RAW_SUFFIXES = (".fastq", ".fastq.gz", ".fq", ".fq.gz", ".mzml", ".mzxml", ".raw
 PROCESSED_ONLY_MESSAGE = "This portal accepts processed data only. Please process raw sequencing, mass-spectrometry, imaging, or other instrument data using the appropriate upstream pipeline before upload."
 SEQUENCING_ROLES = ("amplicon", "wgs", "microbiome")
 UPLOAD_OMICS_ROLES = ("amplicon", "wgs", "metabolomics", "proteomics")
+MICROBE_METABOLITE_REQUIRED_COLUMNS = {
+    "metabolite",
+    "measurement_value",
+    "species_or_strain",
+    "connection_id",
+}
+MICROBE_METABOLITE_COLUMNS = [
+    "metabolite",
+    "measurement_value",
+    "species_or_strain",
+    "connection_id",
+    "replicate",
+    "sample_name",
+]
+MICROBE_METABOLITE_KEYWORDS = {
+    "metabolite": ("metabolite", "compound", "feature"),
+    "measurement_value": ("concentration", "intensity", "value"),
+    "microbial_abundance": ("abundance",),
+    "species_or_strain": ("species", "strain", "organism", "taxon"),
+    "replicate": ("rep", "replicate"),
+    "sample_name": ("sample", "filename", "file"),
+    "connection_id": ("sample_id", "index_column", "index", "id"),
+}
 EXAMPLE_DIR = Path(__file__).resolve().parents[2] / "data" / "example"
 EXAMPLE_FILES = {
     "sample_metadata": "example_sample_metadata.csv",
@@ -36,7 +59,227 @@ def read_processed_file(name: str, data: bytes) -> pd.DataFrame:
         return pd.read_csv(BytesIO(data), sep="\t")
     if suffix == ".parquet":
         return pd.read_parquet(BytesIO(data))
-    raise ValueError("Supported processed table formats are CSV, TSV, and Parquet")
+    if suffix == ".xlsx":
+        return pd.read_excel(BytesIO(data))
+    raise ValueError("Supported processed table formats are CSV, TSV, Parquet, and XLSX")
+
+
+def normalize_column_name(name: str) -> str:
+    return (
+        str(name).strip().lower().replace("-", "_").replace(" ", "_").replace(".", "_")
+    )
+
+
+def suggest_microbe_metabolite_column(
+    columns: list[str], role: str, exclude: set[str] | None = None
+) -> str | None:
+    """Suggest a semantic mapping from column names only; users must confirm it."""
+    blocked = exclude or set()
+    keywords = MICROBE_METABOLITE_KEYWORDS.get(role, ())
+    normalized = [(col, normalize_column_name(col)) for col in columns if col not in blocked]
+    for col, name in normalized:
+        if role == "measurement_value" and "abundance" in name:
+            continue
+        if any(keyword in name for keyword in keywords):
+            return col
+    return None
+
+
+def detect_microbe_metabolite_structure(df: pd.DataFrame) -> dict:
+    """Classify likely long vs wide structure using shape and dtypes only."""
+    columns = list(df.columns)
+    numeric_cols = [col for col in columns if pd.api.types.is_numeric_dtype(df[col])]
+    metabolite_col = suggest_microbe_metabolite_column(columns, "metabolite")
+    value_col = suggest_microbe_metabolite_column(columns, "measurement_value")
+    species_col = suggest_microbe_metabolite_column(columns, "species_or_strain")
+    connection_col = suggest_microbe_metabolite_column(columns, "connection_id")
+    likely_long = (
+        metabolite_col is not None
+        and value_col is not None
+        and species_col is not None
+        and len(numeric_cols) <= max(2, len(columns) // 2)
+    )
+    likely_wide = len(numeric_cols) >= 2 and not likely_long
+    detected = "long" if likely_long else "wide" if likely_wide else "long"
+    return {
+        "format": detected,
+        "numeric_columns": numeric_cols,
+        "suggestions": {
+            "metabolite": metabolite_col,
+            "measurement_value": value_col,
+            "species_or_strain": species_col,
+            "connection_id": connection_col,
+            "replicate": suggest_microbe_metabolite_column(columns, "replicate"),
+            "sample_name": suggest_microbe_metabolite_column(columns, "sample_name"),
+        },
+    }
+
+
+def canonicalize_microbe_metabolite_table(
+    df: pd.DataFrame, input_format: str, mapping: dict
+) -> pd.DataFrame:
+    """Return canonical long microbe-metabolite measurements."""
+    optional_fields = {"replicate", "sample_name"}
+    required_roles = (
+        MICROBE_METABOLITE_REQUIRED_COLUMNS
+        if input_format == "long"
+        else {"species_or_strain", "connection_id"}
+    )
+    missing = [role for role in required_roles if role not in mapping or not mapping[role]]
+    if missing:
+        raise ValueError(
+            "Missing microbe-metabolite column mappings: " + ", ".join(sorted(missing))
+        )
+
+    if input_format == "long":
+        rename_map = {
+            mapping[role]: role
+            for role in MICROBE_METABOLITE_COLUMNS
+            if mapping.get(role) and mapping.get(role) in df.columns
+        }
+        canonical = df.rename(columns=rename_map).copy()
+    elif input_format == "wide":
+        id_vars = [
+            mapping[role]
+            for role in ["species_or_strain", "connection_id", "replicate", "sample_name"]
+            if mapping.get(role) and mapping.get(role) in df.columns
+        ]
+        value_vars = [col for col in mapping.get("metabolite_columns", []) if col in df.columns]
+        if not value_vars:
+            raise ValueError("Select at least one metabolite measurement column")
+        canonical = df.melt(
+            id_vars=id_vars,
+            value_vars=value_vars,
+            var_name="metabolite",
+            value_name="measurement_value",
+        )
+        canonical = canonical.rename(
+            columns={
+                mapping["species_or_strain"]: "species_or_strain",
+                mapping["connection_id"]: "connection_id",
+                **(
+                    {mapping["replicate"]: "replicate"}
+                    if mapping.get("replicate") in df.columns
+                    else {}
+                ),
+                **(
+                    {mapping["sample_name"]: "sample_name"}
+                    if mapping.get("sample_name") in df.columns
+                    else {}
+                ),
+            }
+        )
+    else:
+        raise ValueError("Microbe-metabolite format must be 'long' or 'wide'")
+
+    for col in MICROBE_METABOLITE_COLUMNS:
+        if col not in canonical:
+            canonical[col] = pd.NA if col in optional_fields else ""
+    canonical = canonical[MICROBE_METABOLITE_COLUMNS].copy()
+    canonical["measurement_value"] = pd.to_numeric(
+        canonical["measurement_value"], errors="coerce"
+    )
+    return canonical
+
+
+def validate_microbe_metabolite_experiment(
+    measurements: pd.DataFrame,
+    metadata: pd.DataFrame | None = None,
+    *,
+    metadata_connection_col: str | None = None,
+) -> dict:
+    errors = []
+    warnings = []
+    information = []
+    missing = MICROBE_METABOLITE_REQUIRED_COLUMNS - set(measurements.columns)
+    if missing:
+        errors.append(
+            "Microbe-metabolite table is missing canonical columns: "
+            + ", ".join(sorted(missing))
+        )
+    for col in ["metabolite", "species_or_strain", "connection_id"]:
+        if col in measurements and measurements[col].isna().any():
+            errors.append(f"Microbe-metabolite table contains missing {col} values")
+    missing_values = (
+        int(measurements["measurement_value"].isna().sum())
+        if "measurement_value" in measurements
+        else 0
+    )
+    if missing_values:
+        warnings.append(f"{missing_values} measurement values are missing or non-numeric")
+
+    duplicate_subset = [
+        col
+        for col in ["metabolite", "species_or_strain", "connection_id", "replicate", "sample_name"]
+        if col in measurements
+    ]
+    duplicate_measurements = int(measurements.duplicated(duplicate_subset).sum())
+    if duplicate_measurements:
+        warnings.append(f"{duplicate_measurements} duplicate measurements detected")
+
+    strains = (
+        measurements["species_or_strain"].nunique(dropna=True)
+        if "species_or_strain" in measurements
+        else 0
+    )
+    metabolites = (
+        measurements["metabolite"].nunique(dropna=True)
+        if "metabolite" in measurements
+        else 0
+    )
+    replicates = (
+        measurements["replicate"].nunique(dropna=True)
+        if "replicate" in measurements
+        else 0
+    )
+    connection_ids = set(
+        measurements.get("connection_id", pd.Series(dtype=str)).dropna().astype(str)
+    )
+    matched = unmatched = None
+    normalized = {"microbe_metabolite": measurements}
+    if metadata is None or metadata.empty:
+        information.append("Metadata not supplied. Strain-metabolite exploration remains available.")
+    elif not metadata_connection_col or metadata_connection_col not in metadata:
+        errors.append("Strain metadata connection column is required")
+    else:
+        meta = metadata.copy()
+        meta["connection_id"] = meta[metadata_connection_col].astype(str)
+        metadata_ids = set(meta["connection_id"].dropna().astype(str))
+        matched_ids = connection_ids & metadata_ids
+        unmatched_ids = connection_ids - metadata_ids
+        matched = len(matched_ids)
+        unmatched = len(unmatched_ids)
+        if unmatched:
+            warnings.append(f"{unmatched} strains are not matched to strain metadata")
+        information.append(
+            f"{matched} / {len(connection_ids)} strains connected to metadata"
+        )
+        normalized["strain_metadata"] = meta
+
+    information.append(
+        f"{strains} strains, {metabolites} metabolites, {replicates} replicate labels"
+    )
+    capabilities = {"metabolite_microbe_explorer": not errors}
+    return {
+        "valid": not errors,
+        "errors": errors,
+        "warnings": warnings,
+        "information": information,
+        "overlap": {
+            "microbe_metabolite_connections": len(connection_ids),
+            "metadata_matched": matched,
+            "metadata_unmatched": unmatched,
+        },
+        "capabilities": capabilities,
+        "tables": normalized,
+        "microbe_metabolite_summary": {
+            "strains": strains,
+            "metabolites": metabolites,
+            "replicates": replicates,
+            "missing_measurements": missing_values,
+            "duplicate_measurements": duplicate_measurements,
+        },
+    }
 
 
 def validate_uploaded_dataset(

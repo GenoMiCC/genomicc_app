@@ -3,27 +3,25 @@ from __future__ import annotations
 import uuid
 
 import pandas as pd
+import plotly.express as px
 import streamlit as st
 
 from src.components.analysis_tree import (
     analysis_items_from_roles,
     render_available_analyses,
 )
-from src.components.data_ready import (
-    analysis_intersection_messages,
-    build_data_ready_rows,
-    render_data_ready_table,
-)
 from src.components.dataset_structure import (
     records_from_tables,
     role_label,
-    table_dimension_text,
     render_dataset_structure,
 )
 from src.data.ingestion import (
+    canonicalize_microbe_metabolite_table,
+    detect_microbe_metabolite_structure,
     normalize_abundance,
-    persist_temporary_dataset,
     read_processed_file,
+    suggest_microbe_metabolite_column,
+    validate_microbe_metabolite_experiment,
     validate_upload_bundle,
 )
 
@@ -39,6 +37,8 @@ PRIMARY_ROLES = {
     "taxonomy": "Taxonomy / annotations",
     "metabolomics": "Metabolomics abundance",
     "metabolite_annotations": "Metabolite annotations",
+    "microbe_metabolite": "Microbe-metabolite measurement table",
+    "strain_metadata": "Strain metadata",
 }
 SAMPLE_LEVEL_ROLES = {
     "sample_metadata",
@@ -62,6 +62,7 @@ SAMPLE_LEVEL_ROLES = {
     "treatment_response",
 }
 OTHER_ROLE_OPTIONS = {
+    "Microbe-metabolite experiment": "microbe_metabolite",
     "Transcriptomics expression matrix": "transcriptomics",
     "Proteomics table": "proteomics",
     "Epigenomics feature table": "epigenomics",
@@ -499,9 +500,9 @@ def validation_status_message(report: dict) -> str:
 def upload_slot(label: str, key: str):
     return st.file_uploader(
         label,
-        type=["csv", "tsv", "parquet"],
+        type=["csv", "tsv", "parquet", "xlsx"],
         key=key,
-        help="Processed CSV, TSV, or Parquet tables only.",
+        help="Processed CSV, TSV, Parquet, or XLSX tables only.",
     )
 
 
@@ -611,6 +612,289 @@ def render_preview_tab(role: str, filename: str, df: pd.DataFrame):
         )
 
 
+def select_column(
+    label: str,
+    options: list[str],
+    suggested: str | None,
+    key: str,
+    *,
+    optional: bool = False,
+) -> str | None:
+    column_options = ["Not selected", *options]
+    default = suggested if suggested in column_options else "Not selected"
+    selected = st.selectbox(
+        label,
+        column_options,
+        index=column_options.index(default),
+        key=key,
+    )
+    if selected == "Not selected":
+        return None
+    return selected
+
+
+def render_microbe_metabolite_mapping(df: pd.DataFrame) -> tuple[pd.DataFrame | None, dict]:
+    detection = detect_microbe_metabolite_structure(df)
+    detected_format = detection["format"]
+    if detected_format == "long":
+        st.info(
+            "**Detected structure: likely long format**  \n"
+            "The table appears to store measurements as rows rather than separate "
+            "metabolite columns. Please confirm how the columns should be interpreted."
+        )
+    else:
+        st.info(
+            "**Detected structure: likely wide format**  \n"
+            "The table appears to contain multiple numeric measurement columns. "
+            "Please confirm the identifier and measurement columns."
+        )
+    st.caption("Unsure which columns to select? See **Help & Data Guide** for examples.")
+    input_format = st.radio(
+        "Confirmed structure",
+        ["long", "wide"],
+        index=["long", "wide"].index(detected_format),
+        horizontal=True,
+        key="microbe_metabolite_format",
+    )
+    columns = list(df.columns)
+    suggestions = detection["suggestions"]
+    mapping: dict = {"input_format": input_format}
+
+    if input_format == "long":
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            mapping["metabolite"] = select_column(
+                "Metabolite / compound column",
+                columns,
+                suggestions.get("metabolite"),
+                "mm_metabolite_col",
+            )
+        with c2:
+            mapping["measurement_value"] = select_column(
+                "Measurement value column",
+                columns,
+                suggestions.get("measurement_value"),
+                "mm_value_col",
+            )
+        with c3:
+            mapping["species_or_strain"] = select_column(
+                "Strain / species column",
+                columns,
+                suggestions.get("species_or_strain"),
+                "mm_species_col",
+            )
+        c4, c5, c6 = st.columns(3)
+        with c4:
+            mapping["connection_id"] = select_column(
+                "Connection column",
+                columns,
+                suggestions.get("connection_id"),
+                "mm_connection_col",
+            )
+        with c5:
+            mapping["replicate"] = select_column(
+                "Replicate column - optional",
+                columns,
+                suggestions.get("replicate"),
+                "mm_replicate_col",
+                optional=True,
+            )
+        with c6:
+            mapping["sample_name"] = select_column(
+                "Sample / filename column - optional",
+                columns,
+                suggestions.get("sample_name"),
+                "mm_sample_col",
+                optional=True,
+            )
+    else:
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            mapping["species_or_strain"] = select_column(
+                "Strain / species column",
+                columns,
+                suggestions.get("species_or_strain"),
+                "mm_wide_species_col",
+            )
+        with c2:
+            mapping["connection_id"] = select_column(
+                "Connection column",
+                columns,
+                suggestions.get("connection_id"),
+                "mm_wide_connection_col",
+            )
+        with c3:
+            mapping["replicate"] = select_column(
+                "Replicate column - optional",
+                columns,
+                suggestions.get("replicate"),
+                "mm_wide_replicate_col",
+                optional=True,
+            )
+        with c4:
+            mapping["sample_name"] = select_column(
+                "Sample / file column - optional",
+                columns,
+                suggestions.get("sample_name"),
+                "mm_wide_sample_col",
+                optional=True,
+            )
+        id_columns = {
+            value
+            for value in [
+                mapping.get("species_or_strain"),
+                mapping.get("connection_id"),
+                mapping.get("replicate"),
+                mapping.get("sample_name"),
+            ]
+            if value
+        }
+        default_measurements = [
+            col
+            for col in detection["numeric_columns"]
+            if col not in id_columns
+        ] or [col for col in columns if col not in id_columns]
+        mapping["metabolite_columns"] = st.multiselect(
+            "Metabolite measurement columns",
+            columns,
+            default=default_measurements,
+            key="mm_wide_measurement_cols",
+        )
+        mapping["metabolite"] = "__wide_column_names__"
+        mapping["measurement_value"] = "__wide_values__"
+
+    try:
+        canonical = canonicalize_microbe_metabolite_table(df, input_format, mapping)
+    except Exception as exc:
+        st.error(f"Microbe-metabolite mapping needs attention: {exc}")
+        return None, mapping
+
+    st.markdown("**Standardized long representation**")
+    if input_format == "wide":
+        st.caption("Wide-format measurements were reshaped internally.")
+    st.dataframe(canonical.head(20), use_container_width=True, hide_index=True)
+    return canonical, mapping
+
+
+TECHNICAL_METADATA_FIELDS = {
+    "patient_id",
+    "sample_id",
+    "stool_sample_id",
+    "donor_id",
+    "pair_id",
+    "experiment_id",
+    "project_id",
+    "dataset_id",
+    "feature_id",
+    "filename",
+    "file_name",
+    "file_path",
+    "path",
+    "uuid",
+    "hash",
+    "index",
+    "url",
+    "connection_id",
+}
+
+
+def metadata_column_kind(metadata: pd.DataFrame, column: str) -> str | None:
+    normalized = normalize_column_name(column)
+    if (
+        normalized in TECHNICAL_METADATA_FIELDS
+        or normalized.endswith("_id")
+        or normalized.endswith("_unit")
+    ):
+        return None
+
+    series = metadata[column]
+    values = series.dropna()
+    if values.empty or values.nunique() <= 1:
+        return None
+
+    parsed_dates = pd.to_datetime(values, errors="coerce")
+    if "date" in normalized and parsed_dates.notna().any():
+        return "line"
+
+    if pd.api.types.is_numeric_dtype(values):
+        return "boxplot" if len(values) >= 12 else "histogram"
+
+    unique_count = values.astype(str).nunique()
+    if unique_count <= 5:
+        return "pie"
+    if unique_count <= 30:
+        return "bar"
+    return None
+
+
+def metadata_summary_chart(metadata: pd.DataFrame, column: str, kind: str):
+    label = column.replace("_", " ").title()
+    values = metadata[column]
+    if kind == "line":
+        parsed = pd.to_datetime(values, errors="coerce")
+        counts = parsed.dropna().dt.date.value_counts().sort_index().reset_index()
+        counts.columns = [column, "count"]
+        if counts.empty:
+            return None
+        fig = px.line(counts, x=column, y="count", markers=True, title=label)
+    elif kind == "histogram":
+        numeric = pd.to_numeric(values, errors="coerce").dropna()
+        if numeric.empty:
+            return None
+        fig = px.histogram(pd.DataFrame({column: numeric}), x=column, title=label)
+    elif kind == "boxplot":
+        numeric = pd.to_numeric(values, errors="coerce").dropna()
+        if numeric.empty:
+            return None
+        fig = px.box(pd.DataFrame({column: numeric}), y=column, points="all", title=label)
+    else:
+        plot_data = values.where(values.notna(), "Missing").astype(str)
+        counts = plot_data.value_counts().head(15).reset_index()
+        counts.columns = [column, "count"]
+        if kind == "pie":
+            fig = px.pie(counts, names=column, values="count", hole=0.45, title=label)
+        else:
+            counts = counts.sort_values("count", ascending=True)
+            fig = px.bar(
+                counts,
+                x="count",
+                y=column,
+                orientation="h",
+                title=label,
+            )
+    fig.update_layout(
+        height=250,
+        margin=dict(l=8, r=8, t=42, b=24),
+        showlegend=kind == "pie",
+    )
+    fig.update_xaxes(title=None)
+    fig.update_yaxes(title=None)
+    return fig
+
+
+def render_metadata_visual_summary(metadata: pd.DataFrame) -> None:
+    chart_fields = [
+        (column, kind)
+        for column in metadata.columns
+        if (kind := metadata_column_kind(metadata, column)) is not None
+    ]
+    if not chart_fields:
+        st.info("No suitable metadata fields are available for compact charts.")
+        return
+
+    for offset in range(0, len(chart_fields), 3):
+        columns = st.columns(3)
+        for container, (field, kind) in zip(columns, chart_fields[offset : offset + 3]):
+            with container:
+                fig = metadata_summary_chart(metadata, field, kind)
+                if fig is not None:
+                    st.plotly_chart(
+                        fig,
+                        use_container_width=True,
+                        key=f"upload_metadata_summary_{field}",
+                    )
+
+
 def build_mapped_tables(
     parsed_tables: dict[str, pd.DataFrame],
     dataset_project: str,
@@ -618,6 +902,20 @@ def build_mapped_tables(
     mapped_tables = {}
     mapping = {}
     for role, df in parsed_tables.items():
+        if role == "microbe_metabolite":
+            microbe_mapping = st.session_state.get("microbe_metabolite_mapping", {})
+            input_format = microbe_mapping.get("input_format", "long")
+            try:
+                table = canonicalize_microbe_metabolite_table(
+                    df,
+                    input_format,
+                    microbe_mapping,
+                )
+            except Exception:
+                table = df.copy()
+            mapped_tables[role] = table
+            mapping[role] = microbe_mapping
+            continue
         is_sample_level = role in SAMPLE_LEVEL_ROLES
         detected_sample = detect_identifier_column(df, "sample_id")
         use_sample_mapping = st.session_state.get(
@@ -755,11 +1053,23 @@ with st.expander("+ Add data type", expanded=False):
         key="upload_other_role_label",
     )
     other_role = OTHER_ROLE_OPTIONS[other_label]
-    other_file = extra_col2.file_uploader(
-        "Upload file",
-        type=["csv", "tsv", "parquet"],
-        key="upload_other_file",
-    )
+    if other_role == "microbe_metabolite":
+        with extra_col2:
+            microbe_metabolite_file = upload_slot(
+                "Microbe-metabolite measurement table", "upload_microbe_metabolite"
+            )
+            strain_metadata_file = upload_slot(
+                "Strain / sample metadata (optional)", "upload_strain_metadata"
+            )
+        other_file = None
+    else:
+        microbe_metabolite_file = None
+        strain_metadata_file = None
+        other_file = extra_col2.file_uploader(
+            "Upload file",
+            type=["csv", "tsv", "parquet", "xlsx"],
+            key="upload_other_file",
+        )
 
 uploaded_files = {
     "sample_metadata": sample_file,
@@ -771,6 +1081,10 @@ uploaded_files = {
 }
 if other_file is not None:
     uploaded_files[other_role] = other_file
+if microbe_metabolite_file is not None:
+    uploaded_files["microbe_metabolite"] = microbe_metabolite_file
+if strain_metadata_file is not None:
+    uploaded_files["strain_metadata"] = strain_metadata_file
 
 parsed, parse_errors = parsed_uploads(uploaded_files)
 raw_tables = parsed["tables"]
@@ -794,6 +1108,20 @@ if raw_tables:
                 filenames[role],
                 raw_tables[role],
             )
+            if role == "microbe_metabolite":
+                canonical, microbe_mapping = render_microbe_metabolite_mapping(
+                    raw_tables[role]
+                )
+                st.session_state["microbe_metabolite_mapping"] = microbe_mapping
+                if canonical is not None:
+                    update_upload_workspace(
+                        tables={"microbe_metabolite": canonical},
+                        filenames={"microbe_metabolite": filenames[role]},
+                        file_roles={
+                            "microbe_metabolite": role_label("microbe_metabolite")
+                        },
+                        dataset_info={},
+                    )
 
 st.subheader("File connections")
 if not raw_tables:
@@ -804,6 +1132,40 @@ sample_level_connection_count = 0
 sample_level_possible_count = 0
 mapping_rows = []
 for role, table in raw_tables.items():
+    if role == "microbe_metabolite":
+        c1, c2, c3, c4 = st.columns([2.1, 1, 2, 1.4], vertical_alignment="center")
+        c1.markdown(f"**{role_label(role)}**")
+        c2.caption("Canonical")
+        c3.caption("`connection_id` after mapping")
+        c4.caption("measurement table")
+        continue
+    if role == "strain_metadata":
+        c1, c2, c3, c4 = st.columns([2.1, 1, 2, 1.4], vertical_alignment="center")
+        c1.markdown(f"**{role_label(role)}**")
+        c2.caption("Optional")
+        columns = list(table.columns)
+        suggested = suggest_microbe_metabolite_column(columns, "connection_id")
+        column_options = ["Not connected", *columns]
+        default = suggested if suggested in column_options else column_options[0]
+        selected_col = c3.selectbox(
+            "Identifier column",
+            column_options,
+            index=column_options.index(default),
+            key="map_col_strain_metadata",
+            label_visibility="collapsed",
+        )
+        if selected_col != "Not connected":
+            c4.caption(f"`{selected_col}` → `connection_id`")
+        else:
+            c4.caption("not linked")
+        mapping_rows.append(
+            {
+                "role": role,
+                "use_mapping": selected_col != "Not connected",
+                "selected_col": selected_col,
+            }
+        )
+        continue
     is_sample_level = role in SAMPLE_LEVEL_ROLES
     detected_sample = detect_identifier_column(table, "sample_id")
     c1, c2, c3, c4 = st.columns([2.1, 1, 2, 1.4], vertical_alignment="center")
@@ -872,7 +1234,20 @@ for optional_role in ["amplicon", "wgs", "proteomics"]:
     if optional_role in mapped_tables:
         validation_kwargs[optional_role] = mapped_tables[optional_role]
 
-if "sample_metadata" not in mapped_tables:
+if "microbe_metabolite" in mapped_tables:
+    try:
+        report = validate_microbe_metabolite_experiment(
+            mapped_tables["microbe_metabolite"],
+            mapped_tables.get("strain_metadata"),
+            metadata_connection_col=(
+                st.session_state.get("map_col_strain_metadata")
+                if st.session_state.get("map_col_strain_metadata") != "Not connected"
+                else None
+            ),
+        )
+    except Exception as exc:
+        report = invalid_report(str(exc))
+elif "sample_metadata" not in mapped_tables:
     report = invalid_report("Sample metadata is required")
 elif not (
     {"microbiome", "amplicon", "wgs", "metabolomics", "proteomics"} & set(mapped_tables)
@@ -903,6 +1278,21 @@ st.subheader("Dataset validation")
 if report["errors"]:
     for message in report["errors"]:
         st.error(f"✕ {message}")
+elif "microbe_metabolite_summary" in report:
+    summary = report["microbe_metabolite_summary"]
+    connection = report.get("overlap", {})
+    matched = connection.get("metadata_matched")
+    total = connection.get("microbe_metabolite_connections")
+    connection_text = (
+        f" · {matched} / {total} strains connected to metadata"
+        if matched is not None
+        else ""
+    )
+    st.success(
+        "✓ **Ready for exploration**  \n"
+        f"{summary['strains']:,} strains · {summary['metabolites']:,} metabolites · "
+        f"{summary['replicates']:,} replicate labels{connection_text}"
+    )
 else:
     st.success(validation_status_message(report))
 
@@ -916,6 +1306,27 @@ with st.expander("View validation details", expanded=False):
 
 validated_tables = report.get("tables", {})
 if validated_tables:
+    if "microbe_metabolite" in validated_tables:
+        overlap = report.get("overlap", {})
+        matched = overlap.get("metadata_matched")
+        unmatched = overlap.get("metadata_unmatched")
+        total = overlap.get("microbe_metabolite_connections", 0)
+        st.markdown("**Microbe-metabolite file connection**")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "File": role_label("microbe_metabolite"),
+                        "Selected connection column": "connection_id",
+                        "Matched": matched if matched is not None else "Metadata not supplied",
+                        "Unmatched": unmatched if unmatched is not None else "Metadata not supplied",
+                        "Expected": total,
+                    }
+                ]
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
     feature_summary = feature_mapping_summary(validated_tables)
     if not feature_summary.empty:
         st.markdown("**Feature-level connections**")
@@ -941,128 +1352,15 @@ if validated_tables:
 
     st.subheader("Metadata summary")
     if analysis_metadata.empty:
-        st.info("No sample-level metadata is available for summary.")
+        strain_metadata = validated_tables.get("strain_metadata")
+        if strain_metadata is not None and not strain_metadata.empty:
+            render_metadata_visual_summary(strain_metadata)
+        else:
+            st.info("No metadata is available for summary.")
     else:
-        st.dataframe(
-            summarize_metadata_attributes(analysis_metadata),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-    st.subheader("Filter samples for analysis")
-
-    if analysis_metadata.empty or "sample_id" not in analysis_metadata:
-        selected_sample_ids = set()
-        active_filters = {}
-        st.info("Sample filtering requires sample-level metadata with `sample_id`.")
-
-    else:
-        eligible_columns = eligible_filter_columns(analysis_metadata)
-
-        if "upload_filter_rows" not in st.session_state:
-            st.session_state["upload_filter_rows"] = [0]
-
-        active_filters = {}
-
-        for filter_id in st.session_state["upload_filter_rows"]:
-            c1, c2, c3 = st.columns([2, 5, 0.6])
-
-            with c1:
-                column = st.selectbox(
-                    "Metadata field",
-                    ["— Select —", *eligible_columns],
-                    key=f"upload_filter_column_{filter_id}",
-                    label_visibility="collapsed",
-                )
-
-            with c2:
-                if column != "— Select —":
-                    series = analysis_metadata[column]
-
-                    if pd.api.types.is_numeric_dtype(series):
-                        min_value = float(series.min())
-                        max_value = float(series.max())
-
-                        value = st.slider(
-                            column,
-                            min_value=min_value,
-                            max_value=max_value,
-                            value=(min_value, max_value),
-                            key=f"upload_filter_value_{filter_id}",
-                            label_visibility="collapsed",
-                        )
-
-                        active_filters[column] = value
-
-                    else:
-                        options = sorted(series.dropna().astype(str).unique())
-
-                        value = st.multiselect(
-                            column,
-                            options,
-                            default=options,
-                            key=f"upload_filter_value_{filter_id}",
-                            label_visibility="collapsed",
-                        )
-
-                        active_filters[column] = value
-
-            with c3:
-                if st.button(
-                    "＋",
-                    key=f"add_upload_filter_{filter_id}",
-                    help="Add another metadata filter",
-                ):
-                    next_id = max(st.session_state["upload_filter_rows"]) + 1
-                    st.session_state["upload_filter_rows"].append(next_id)
-                    st.rerun()
-
-        filtered_metadata = analysis_metadata.copy()
-        for column, value in active_filters.items():
-
-            if pd.api.types.is_numeric_dtype(analysis_metadata[column]):
-                low, high = value
-                filtered_metadata = filtered_metadata[
-                    filtered_metadata[column].between(low, high)
-                ]
-
-            else:
-                filtered_metadata = filtered_metadata[
-                    filtered_metadata[column].astype(str).isin(value)
-                ]
-
-        selected_sample_ids = set(filtered_metadata["sample_id"].astype(str))
-
-        if st.button("Reset filters", key="reset_upload_filters"):
-            for key in list(st.session_state.keys()):
-                if key.startswith("upload_filter_column_") or key.startswith(
-                    "upload_filter_value_"
-                ):
-                    del st.session_state[key]
-
-            st.session_state["upload_filter_rows"] = [0]
-            st.rerun()
-
-    st.subheader("Data ready for analysis")
-    if selected_sample_ids:
-        st.markdown(f"Selected cohort: **{len(selected_sample_ids):,} samples**")
-        data_ready_rows = build_data_ready_rows(
-            records=file_records,
-            selected_sample_ids=selected_sample_ids,
-            table_loader=lambda role: validated_tables.get(role),
-        )
-        render_data_ready_table(data_ready_rows)
-        for message in analysis_intersection_messages(
-            validated_tables,
-            selected_sample_ids,
-        ):
-            st.caption(message)
-    else:
-        st.info("No samples are currently selected for analysis.")
+        render_metadata_visual_summary(analysis_metadata)
 
     st.session_state["identifier_mapping"] = identifier_mapping
-    st.session_state["selected_sample_ids"] = sorted(selected_sample_ids)
-    st.session_state["active_sample_filters"] = active_filters
     update_upload_workspace(
         tables=raw_tables,
         filenames=filenames,
@@ -1070,44 +1368,7 @@ if validated_tables:
         dataset_info=dataset_info,
         identifier_mapping=identifier_mapping,
         validation=report,
-        active_filters=active_filters,
-        selected_sample_ids=sorted(selected_sample_ids),
     )
-
-    ## st.subheader("Register dataset")
-    can_register = report["valid"] and bool(dataset_name) and bool(producing_group)
-    if not dataset_name or not producing_group:
-        st.warning("Enter a dataset name and producing group before registration.")
-    if st.button(
-        "Register dataset",
-        type="primary",
-        disabled=not can_register,
-        help="Registration is enabled only after blocking validation errors are resolved.",
-    ):
-        record = persist_temporary_dataset(
-            dataset_name=dataset_name,
-            project_id=project,
-            producing_group=producing_group,
-            description=description,
-            dataset_type="Uploaded processed dataset",
-            validated=report,
-            is_example=False,
-        )
-        datasets = [
-            d
-            for d in st.session_state.setdefault("temporary_datasets", [])
-            if d["dataset_id"] != record["dataset_id"]
-        ]
-        datasets.append(record)
-        st.session_state["temporary_datasets"] = datasets
-        st.session_state["active_temporary_dataset_id"] = record["dataset_id"]
-        st.session_state["selected_project_id"] = project
-        st.session_state["selected_dataset_id"] = record["dataset_id"]
-        st.session_state["registered_temporary_datasets"] = datasets
-        st.session_state["file_role_mapping"] = {
-            role: filenames.get(role, role) for role in validated_tables
-        }
-        st.success(f"✓ Dataset registered successfully: {record['dataset_id']}")
 
 with st.expander("References & visual resources", expanded=False):
     st.write(

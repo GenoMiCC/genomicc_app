@@ -94,6 +94,11 @@ ROLE_DETAILS = {
     "taxonomy": ("Microbiome", "Taxonomy annotation"),
     "metabolomics": ("Metabolomics", "Metabolite feature table"),
     "metabolite_annotations": ("Metabolomics", "Metabolite annotation"),
+    "microbe_metabolite": (
+        "Microbe-metabolite",
+        "Microbe-metabolite measurement table",
+    ),
+    "strain_metadata": ("Microbe-metabolite", "Strain metadata"),
     "transcriptomics": ("Transcriptomics", "Transcriptomics table"),
     "rnaseq": ("Transcriptomics", "RNA-seq table"),
     "riboseq": ("Transcriptomics", "Ribo-seq table"),
@@ -125,6 +130,7 @@ CATEGORY_ORDER = [
     "Metadata",
     "Microbiome",
     "Metabolomics",
+    "Microbe-metabolite",
     "Transcriptomics",
     "Proteomics",
     "Epigenomics",
@@ -165,6 +171,16 @@ def table_dimension_text(role: str, data: pd.DataFrame) -> str:
         return f"{rows:,} taxa x {attributes:,} attributes"
     if role == "metabolite_annotations":
         return f"{rows:,} metabolites x {attributes:,} attributes"
+    if role == "microbe_metabolite":
+        metabolites = data["metabolite"].nunique() if "metabolite" in data else rows
+        strains = (
+            data["species_or_strain"].nunique()
+            if "species_or_strain" in data
+            else rows
+        )
+        return f"{strains:,} strains x {metabolites:,} metabolites"
+    if role == "strain_metadata":
+        return f"{rows:,} strains x {attributes:,} attributes"
     if role == "drug_metadata":
         return f"{rows:,} drugs x {attributes:,} attributes"
     if role == "candidate_genes":
@@ -280,6 +296,13 @@ def identifier_table(row: pd.Series) -> pd.DataFrame:
                 "Purpose": "Connects metabolomics feature columns with metabolite annotation rows.",
             }
         )
+    if {"microbe_metabolite", "strain_metadata"} & roles:
+        records.append(
+            {
+                "Identifier": "`connection_id`",
+                "Purpose": "Connects canonical microbe-metabolite measurements with optional strain metadata.",
+            }
+        )
     if {"candidate_genes", "validation_evidence"} & roles:
         records.append(
             {
@@ -353,6 +376,103 @@ def render_file_preview_tab(
         )
 
 
+st.subheader("Microbe-metabolite upload format")
+st.write(
+    "Microbe-metabolite experiments measure metabolite concentration or intensity "
+    "across microbial strains or species. The Upload & Explore page accepts either "
+    "long or wide measurement tables and stores both as the same canonical long table."
+)
+c1, c2 = st.columns(2)
+with c1:
+    st.markdown("**Example long format**")
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "metabolite": ["Acetate", "Acetate", "Butyrate"],
+                "species": ["E. coli", "B. fragilis", "E. coli"],
+                "replicate": ["Rep1", "Rep1", "Rep1"],
+                "concentration_uM": [21.4, 8.7, 3.2],
+            }
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "In long format, each row represents one metabolite measurement for one "
+        "strain/sample."
+    )
+with c2:
+    st.markdown("**Example wide format**")
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "species": ["E. coli", "B. fragilis", "A. muciniphila"],
+                "replicate": ["Rep1", "Rep1", "Rep1"],
+                "Acetate": [21.4, 8.7, 5.3],
+                "Butyrate": [3.2, 10.6, 1.4],
+                "Lactate": [12.8, 4.1, 7.2],
+            }
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.caption(
+        "In wide format, metabolites are stored in separate columns. The app converts "
+        "this internally to long format after the user confirms the mapping."
+    )
+
+st.markdown("**Canonical columns**")
+st.dataframe(
+    pd.DataFrame(
+        {
+            "Canonical field": [
+                "metabolite",
+                "measurement_value",
+                "species_or_strain",
+                "connection_id",
+                "replicate",
+                "sample_name",
+            ],
+            "Required": ["Yes", "Yes", "Yes", "Yes", "No", "No"],
+        }
+    ),
+    use_container_width=True,
+    hide_index=True,
+)
+
+with st.expander("Rule-based column suggestions", expanded=False):
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Semantic role": [
+                    "Metabolite / compound",
+                    "Metabolite measurement",
+                    "Microbial abundance",
+                    "Species / strain",
+                    "Replicate",
+                    "Sample / filename",
+                    "Connection ID",
+                ],
+                "Candidate column-name keywords": [
+                    "metabolite, compound, feature",
+                    "concentration, intensity, value",
+                    "abundance",
+                    "species, strain, organism, taxon",
+                    "rep, replicate",
+                    "sample, filename, file",
+                    "sample_id, index_column, index, id",
+                ],
+            }
+        ),
+        use_container_width=True,
+        hide_index=True,
+    )
+    st.write(
+        "Suggestions are based only on column names. They are never silently accepted; "
+        "the user confirms or changes the mapping in Upload & Explore."
+    )
+
+
 catalogue = discover_datasets()
 if "is_example" in catalogue:
     catalogue = catalogue[catalogue["is_example"].fillna(False)].copy()
@@ -390,6 +510,15 @@ else:
         summarize_metadata_attributes(analysis_metadata),
         use_container_width=True,
         hide_index=True,
+    )
+
+with st.expander("Automatic metadata summary charts", expanded=False):
+    st.write(
+        "Upload & Explore renders compact metadata charts automatically: low-cardinality "
+        "categorical fields use pie charts, categorical fields with more levels use bar "
+        "charts, continuous numeric fields use distribution plots, date fields use "
+        "count-over-time lines, and ID-like or extremely high-cardinality fields are "
+        "skipped."
     )
 
 st.subheader("Dataset contents & previews")
