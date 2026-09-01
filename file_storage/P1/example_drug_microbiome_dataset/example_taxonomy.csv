@@ -1,8 +1,8 @@
 feature_id,genus,species
-example_species_001,ExampleGenus1,Example species 1
-example_species_002,ExampleGenus2,Example species 2
-example_species_003,ExampleGenus3,Example species 3
-example_species_004,ExampleGenus4,Example species 4
+Bacteroides fragilis,Bacteroides,Bacteroides fragilis
+Faecalibacterium prausnitzii,Faecalibacterium,Faecalibacterium prausnitzii
+Escherichia coli,Escherichia,Escherichia coli
+Akkermansia muciniphila,Akkermansia,Akkermansia muciniphila
 example_species_005,ExampleGenus5,Example species 5
 example_species_006,ExampleGenus6,Example species 6
 example_species_007,ExampleGenus7,Example species 7

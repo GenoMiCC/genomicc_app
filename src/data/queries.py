@@ -1,16 +1,13 @@
 from __future__ import annotations
 import duckdb
 import pandas as pd
-import streamlit as st
 from src.data.discovery import dataset_file, discover_datasets
 
 
-@st.cache_resource
 def duckdb_connection() -> duckdb.DuckDBPyConnection:
     return duckdb.connect(":memory:")
 
 
-@st.cache_data(show_spinner=False)
 def query_measurements(
     omics: str, sample_ids: tuple[str, ...] = (), limit: int = 5000, offset: int = 0
 ) -> pd.DataFrame:

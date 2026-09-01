@@ -3,9 +3,7 @@
 from __future__ import annotations
 from pathlib import Path
 import pandas as pd
-import streamlit as st
 from src.config import METADATA_DIR
-from src.data.demo_data import generate_demo_data
 from src.data.discovery import dataset_file, discover_datasets
 from src.data.schemas import validate_sample_metadata, validate_wide_abundance
 
@@ -25,7 +23,6 @@ def _read_role(role: str) -> pd.DataFrame:
     return pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
 
 
-@st.cache_data(show_spinner=False)
 def load_dataset_role(dataset_path: str, files: dict, role: str) -> pd.DataFrame:
     filename = files.get(role)
     if not filename:
@@ -40,7 +37,6 @@ def load_dataset_role(dataset_path: str, files: dict, role: str) -> pd.DataFrame
     )
 
 
-@st.cache_data(show_spinner=False)
 def load_dataset_matrix(dataset_path: str, files: dict, omics: str) -> pd.DataFrame:
     wide = load_dataset_role(dataset_path, files, omics)
     validate_wide_abundance(wide.columns.tolist())
@@ -58,9 +54,7 @@ def load_dataset_matrix(dataset_path: str, files: dict, omics: str) -> pd.DataFr
     return long
 
 
-@st.cache_data(show_spinner=False)
 def load_table(name: str) -> pd.DataFrame:
-    generate_demo_data()
     if name == "projects":
         x = pd.read_csv(METADATA_DIR / "example_projects.csv")
         return x.assign(name=x.project_title)
@@ -165,7 +159,6 @@ def load_table(name: str) -> pd.DataFrame:
     raise ValueError(f"Unknown table: {name}")
 
 
-@st.cache_data(show_spinner=False)
 def load_matrix(omics: str) -> pd.DataFrame:
     role = "microbiome" if omics == "microbiome" else "metabolomics"
     wide = _read_role(role)
@@ -179,6 +172,5 @@ def load_matrix(omics: str) -> pd.DataFrame:
     return long
 
 
-@st.cache_data(show_spinner=False)
 def load_strain_sensitivity() -> pd.DataFrame:
     return _read_role("single_strain_response")

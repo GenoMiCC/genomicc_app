@@ -8,77 +8,12 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-
-MISSING_LABEL = "Missing"
-ACRONYM_LABELS = {
-    "auc": "AUC",
-    "bmi": "BMI",
-    "crc": "CRC",
-    "id": "ID",
-    "na": "NA",
-}
-
-
-def display_label(value: str) -> str:
-    source_labels = {
-        "_clinical_md": "Clinical metadata",
-        "_sample_md": "Sample metadata",
-    }
-    source_label = None
-    label_value = str(value)
-    for suffix, label in source_labels.items():
-        if label_value.endswith(suffix):
-            label_value = label_value[: -len(suffix)]
-            source_label = label
-            break
-
-    words = label_value.replace("_", " ").split()
-    label = " ".join(ACRONYM_LABELS.get(word.lower(), word.title()) for word in words)
-    if source_label:
-        return f"{label} ({source_label})"
-    return label
-
-
-def categorical_metadata_columns(
-    metadata: pd.DataFrame,
-    excluded: set[str] | None = None,
-    max_unique: int = 30,
-) -> list[str]:
-    excluded = excluded or set()
-    columns = []
-    for column in metadata.columns:
-        if column in excluded:
-            continue
-        values = metadata[column].dropna()
-        if values.empty or values.nunique() < 2:
-            continue
-        if pd.api.types.is_numeric_dtype(values):
-            continue
-        if values.nunique() <= max_unique:
-            columns.append(column)
-    return columns
-
-
-def numeric_metadata_columns(
-    metadata: pd.DataFrame,
-    excluded: set[str] | None = None,
-) -> list[str]:
-    excluded = excluded or set()
-    columns = []
-    for column in metadata.columns:
-        if column in excluded:
-            continue
-        values = pd.to_numeric(metadata[column], errors="coerce").dropna()
-        unique = values.nunique()
-        is_binary = unique <= 2 and set(values.unique()).issubset({0, 1})
-        if (
-            not values.empty
-            and not is_binary
-            and (unique > 1 or pd.api.types.is_float_dtype(values))
-        ):
-            columns.append(column)
-    return columns
-
+from src.data.metadata_semantics import (
+    MISSING_LABEL,
+    categorical_metadata_columns,
+    display_label,
+    numeric_metadata_columns,
+)
 
 def _ordered_unique(values: pd.Series) -> list[str]:
     return sorted(values.dropna().astype(str).unique(), key=lambda value: value.lower())

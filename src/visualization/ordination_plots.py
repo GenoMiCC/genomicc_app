@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-from src.visualization.longitudinal_plots import display_label
+from src.data.metadata_semantics import display_label
 
 
 MISSING_COLOR = "#B8B8B8"

@@ -18,7 +18,9 @@ from statsmodels.stats.multitest import multipletests
 from src.analysis.ordination import pcoa_with_distance
 from src.components.dataset_selector import analysis_dataset_selector
 from src.components.downloads import download_results
+from src.components.metadata_filters import apply_metadata_filters
 from src.data.loaders import load_dataset_matrix, load_dataset_role, load_matrix, load_table
+from src.data.metadata_semantics import display_label as _display_label
 from src.services.exports import (
     build_analysis_metadata,
     dataframe_csv,
@@ -43,10 +45,7 @@ STAGE_LABELS = {
     "normalized": "Normalized data",
     "transformed": "Transformed data",
 }
-
-
-def _display_label(value: str) -> str:
-    return str(value).replace("_", " ").replace("id", "ID").title()
+METABOLOMICS_SECTIONS = ["Overview", "Preprocessing", "Ordination"]
 
 
 def _sample_id_column(data: pd.DataFrame) -> pd.DataFrame:
@@ -196,153 +195,6 @@ def _plot_metadata_options(fields: list[str]) -> list[str]:
 
 def _metadata_value(choice: str | None, metadata: pd.DataFrame) -> str | None:
     return choice if choice and choice != "None" and choice in metadata.columns else None
-
-
-def _eligible_filter_columns(metadata: pd.DataFrame) -> list[str]:
-    eligible = []
-    for column in metadata.columns:
-        if column == "sample_id":
-            continue
-        series = metadata[column].dropna()
-        if series.empty:
-            continue
-        unique_count = series.nunique()
-        if "id" in column.lower() and unique_count > 20:
-            continue
-        if pd.api.types.is_numeric_dtype(series):
-            eligible.append(column)
-        elif "date" in column.lower():
-            eligible.append(column)
-        elif unique_count <= 30:
-            eligible.append(column)
-    return eligible
-
-
-def _metadata_filter_value(metadata: pd.DataFrame, column: str, key: str, show_controls: bool):
-    series = metadata[column].dropna()
-    if pd.api.types.is_numeric_dtype(series):
-        min_value = float(series.min())
-        max_value = float(series.max())
-        if min_value == max_value:
-            return None
-        if show_controls:
-            return st.slider(
-                column,
-                min_value=min_value,
-                max_value=max_value,
-                value=(min_value, max_value),
-                key=key,
-                label_visibility="collapsed",
-            )
-        return st.session_state.get(key, (min_value, max_value))
-    if "date" in column.lower():
-        dates = pd.to_datetime(series, errors="coerce").dropna()
-        if dates.empty:
-            return None
-        default = (dates.min().date(), dates.max().date())
-        if show_controls:
-            return st.date_input(
-                column,
-                value=default,
-                key=key,
-                label_visibility="collapsed",
-            )
-        return st.session_state.get(key, default)
-    options = sorted(series.astype(str).unique())
-    if show_controls:
-        return st.multiselect(
-            column,
-            options,
-            default=options,
-            key=key,
-            label_visibility="collapsed",
-        )
-    return st.session_state.get(key, options)
-
-
-def _apply_one_metadata_filter(
-    filtered: pd.DataFrame, metadata: pd.DataFrame, column: str, value
-) -> pd.DataFrame:
-    if value is None:
-        return filtered
-    if pd.api.types.is_numeric_dtype(metadata[column].dropna()):
-        low, high = value
-        return filtered[filtered[column].between(low, high)]
-    if "date" in column.lower():
-        if isinstance(value, tuple) and len(value) == 2:
-            low, high = pd.to_datetime(value[0]), pd.to_datetime(value[1])
-            parsed = pd.to_datetime(filtered[column], errors="coerce")
-            return filtered[parsed.between(low, high)]
-        return filtered
-    return filtered[filtered[column].astype(str).isin(value)]
-
-
-def _apply_metadata_filters(
-    metadata: pd.DataFrame, key_prefix: str, show_controls: bool
-) -> tuple[pd.DataFrame, dict]:
-    filtered = metadata.copy()
-    active_filters = {}
-    eligible_columns = _eligible_filter_columns(metadata)
-    rows_key = f"{key_prefix}_filter_rows"
-
-    if rows_key not in st.session_state:
-        st.session_state[rows_key] = [0]
-
-    if show_controls:
-        st.subheader("Filter samples for analysis")
-        if not eligible_columns:
-            st.info("No metadata fields are available for cohort filtering.")
-
-    for filter_id in st.session_state[rows_key]:
-        column_key = f"{key_prefix}_filter_column_{filter_id}"
-        value_key = f"{key_prefix}_filter_value_{filter_id}"
-
-        if show_controls:
-            c1, c2, c3 = st.columns([2, 5, 0.6])
-            with c1:
-                column = st.selectbox(
-                    "Metadata field",
-                    ["— Select —", *eligible_columns],
-                    key=column_key,
-                    label_visibility="collapsed",
-                )
-            with c2:
-                value = (
-                    _metadata_filter_value(metadata, column, value_key, True)
-                    if column != "— Select —"
-                    else None
-                )
-            with c3:
-                if st.button(
-                    "＋",
-                    key=f"{key_prefix}_add_filter_{filter_id}",
-                    help="Add another metadata filter",
-                ):
-                    next_id = max(st.session_state[rows_key]) + 1
-                    st.session_state[rows_key].append(next_id)
-                    st.rerun()
-        else:
-            column = st.session_state.get(column_key, "— Select —")
-            value = (
-                _metadata_filter_value(metadata, column, value_key, False)
-                if column in eligible_columns
-                else None
-            )
-
-        if column != "— Select —" and column in eligible_columns:
-            active_filters[column] = value
-            filtered = _apply_one_metadata_filter(filtered, metadata, column, value)
-
-    if show_controls and st.button("Reset filters", key=f"{key_prefix}_reset"):
-        for key in list(st.session_state.keys()):
-            if key.startswith(f"{key_prefix}_filter_column_") or key.startswith(
-                f"{key_prefix}_filter_value_"
-            ):
-                del st.session_state[key]
-        st.session_state[rows_key] = [0]
-        st.rerun()
-
-    return filtered, active_filters
 
 
 def _missing_percent(data: pd.DataFrame) -> float:
@@ -823,14 +675,18 @@ if metabolomics.empty:
 
 st.caption(f"{project_id} · {dataset.get('dataset_name', 'Selected dataset')}")
 
+current_section = st.session_state.get("met_section", "Overview")
+if current_section not in METABOLOMICS_SECTIONS:
+    current_section = "Overview"
+    st.session_state["met_section"] = current_section
 section = st.segmented_control(
     "Section",
-    ["Overview", "Preprocessing", "Ordination", "Differential analysis", "Heatmap", "Feature explorer"],
-    default=st.session_state.get("met_section", "Overview"),
+    METABOLOMICS_SECTIONS,
+    default=current_section,
     key="met_section",
 )
 
-cohort_metadata, active_filters = _apply_metadata_filters(
+cohort_metadata, active_filters = apply_metadata_filters(
     base_metadata, "met_overview", section == "Overview"
 )
 cohort_metadata = _sample_id_column(cohort_metadata)

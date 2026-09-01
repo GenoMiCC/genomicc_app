@@ -1,52 +1,35 @@
 import pandas as pd
 import streamlit as st
 from src.components.cards import metric_row
-from src.components.filters import filtered_metadata, global_filters
+from src.components.dataset_selector import compatible_dataset_records
+from src.components.metadata_filters import apply_metadata_filters
 from src.data.dataset_availability import (
-    active_dataset_record,
     dataset_availability_rows,
     read_dataset_table,
 )
 from src.data.discovery import dataset_file
+from src.data.discovery import discover_datasets
 from src.data.loaders import load_table
-from src.visualization.longitudinal_plots import (
-    build_longitudinal_timeline,
+from src.data.metadata_semantics import (
+    PATIENT_ID_ALIASES,
+    SAMPLE_ID_ALIASES,
+    SAMPLE_TYPE_ALIASES,
+    TIME_ALIASES,
+    find_first_column,
+    find_patient_id_column,
+    find_sample_id_column,
+    find_sample_type_column,
+    find_time_column,
     categorical_metadata_columns,
     display_label,
     numeric_metadata_columns,
 )
+from src.visualization.longitudinal_plots import (
+    build_longitudinal_timeline,
+)
 
-ENTITY_ID_ALIASES = (
-    "patient_id",
-    "participant_id",
-    "subject_id",
-    "person_id",
-    "individual_id",
-    "pat_id",
-    "donor_id",
-)
-SAMPLE_ID_ALIASES = (
-    "sample_id",
-    "specimen_id",
-    "biospecimen_id",
-    "stool_sample_id",
-    "aliquot_id",
-)
-DATE_ALIASES = (
-    "collection_date",
-    "sample_collection_date",
-    "sampling_date",
-    "sample_date",
-    "specimen_date",
-    "date_stool_sample",
-)
-SAMPLE_TYPE_ALIASES = (
-    "sample_type",
-    "specimen_type",
-    "biospecimen_type",
-    "material",
-    "matrix",
-)
+ENTITY_ID_ALIASES = PATIENT_ID_ALIASES
+DATE_ALIASES = TIME_ALIASES
 METADATA_SOURCE_OPTIONS = ("Clinical metadata", "Sample metadata", "Both")
 METADATA_SOURCE_SUFFIXES = {
     "Clinical metadata": "clinical_md",
@@ -99,36 +82,49 @@ def _load_dataset_role(dataset: dict | None, role: str) -> pd.DataFrame:
     return read_dataset_table(path)
 
 
+def _overview_dataset_selector() -> dict | None:
+    catalogue = discover_datasets()
+    repository_records = catalogue.to_dict("records") if not catalogue.empty else []
+    temporary_records = st.session_state.get("temporary_datasets", [])
+    candidates = compatible_dataset_records(repository_records, temporary_records, set())
+    if not candidates:
+        st.info("No registered repository or temporary uploaded datasets are available.")
+        return None
+
+    options = {record["dataset_id"]: record for record in candidates}
+    option_ids = list(options)
+    selected_dataset_id = st.session_state.get("selected_dataset_id")
+    index = option_ids.index(selected_dataset_id) if selected_dataset_id in options else 0
+    selected = st.selectbox(
+        "Dataset",
+        option_ids,
+        index=index,
+        format_func=lambda dataset_id: options[dataset_id].get(
+            "dataset_name", dataset_id
+        ),
+        key="overview_dataset",
+    )
+    return options[selected]
+
+
 def _first_existing(columns: pd.Index, candidates: tuple[str, ...]) -> str | None:
-    by_lower = {str(column).lower(): column for column in columns}
-    for candidate in candidates:
-        if candidate.lower() in by_lower:
-            return by_lower[candidate.lower()]
-    return None
+    return find_first_column(columns, candidates)
 
 
 def _sample_id_column(metadata: pd.DataFrame) -> str | None:
-    return _first_existing(metadata.columns, SAMPLE_ID_ALIASES)
+    return find_sample_id_column(metadata)
 
 
 def _entity_column(metadata: pd.DataFrame) -> str | None:
-    return _first_existing(metadata.columns, ENTITY_ID_ALIASES)
+    return find_patient_id_column(metadata)
 
 
 def _date_column(metadata: pd.DataFrame) -> str | None:
-    direct = _first_existing(metadata.columns, DATE_ALIASES)
-    if direct is not None:
-        return direct
-    for column in metadata.columns:
-        if "date" not in str(column).lower():
-            continue
-        if pd.to_datetime(metadata[column], errors="coerce").notna().any():
-            return column
-    return None
+    return find_time_column(metadata)
 
 
 def _sample_type_column(metadata: pd.DataFrame) -> str | None:
-    direct = _first_existing(metadata.columns, SAMPLE_TYPE_ALIASES)
+    direct = find_sample_type_column(metadata)
     if direct is not None:
         return direct
     suffixed_aliases = tuple(
@@ -502,29 +498,49 @@ def _timeline_metadata_for_source(
 
 
 st.title("Metadata Overview")
-active_dataset = active_dataset_record(st.session_state)
+active_dataset = _overview_dataset_selector()
+if active_dataset is None:
+    st.stop()
+st.caption(
+    f"{active_dataset.get('project_id', '')} · "
+    f"{active_dataset.get('dataset_name', 'Selected dataset')}"
+)
 sample_metadata = _load_dataset_role(active_dataset, "sample_metadata")
 if sample_metadata.empty:
     sample_metadata = load_table("samples")
 clinical_metadata = _load_dataset_role(active_dataset, "clinical_metadata")
-filters = global_filters(
-    sample_metadata,
-    active_dataset.get("omics", []) if active_dataset is not None else None,
+sample_col = _sample_id_column(sample_metadata)
+total_samples = (
+    sample_metadata[sample_col].nunique(dropna=True)
+    if sample_col is not None
+    else len(sample_metadata)
 )
-meta = filtered_metadata(
-    filters,
-    metadata=sample_metadata,
-    dataset_id=active_dataset.get("dataset_id") if active_dataset is not None else None,
+meta, active_filters = apply_metadata_filters(
+    sample_metadata, "metadata_overview", True, title="Filter samples"
 )
-availability_rows = dataset_availability_rows(active_dataset)
+selected_sample_col = _sample_id_column(meta)
+selected_sample_ids = (
+    set(meta[selected_sample_col].dropna().astype(str))
+    if selected_sample_col is not None
+    else None
+)
+availability_rows = dataset_availability_rows(
+    active_dataset, selected_sample_ids=selected_sample_ids
+)
 summary_metadata = (
     _clinical_enriched_timeline(meta, clinical_metadata)
     if not meta.empty
     else clinical_metadata
 )
+selected_samples = (
+    meta[selected_sample_col].nunique(dropna=True)
+    if selected_sample_col is not None
+    else len(meta)
+)
+st.caption(f"Selected cohort {selected_samples:,} / {total_samples:,} samples")
 metric_row(
     [
-        ("Samples", len(meta)),
+        ("Samples", selected_samples),
         ("Entities", _metric_value(summary_metadata, ENTITY_ID_ALIASES)),
         ("Sample types", _metric_value(meta, SAMPLE_TYPE_ALIASES)),
         ("Data types", len(availability_rows)),

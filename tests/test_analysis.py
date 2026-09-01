@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from src.analysis.diversity import alpha_diversity
-from src.analysis.drug_similarity import tanimoto_matrix
+from other_pages.shared.src.analysis.drug_similarity import tanimoto_matrix
 from src.analysis.multiomics import feature_associations
 
 

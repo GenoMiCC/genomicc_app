@@ -3,10 +3,15 @@
 from __future__ import annotations
 from io import BytesIO
 from pathlib import Path
-import tempfile, uuid
+import hashlib
+import json
+import tempfile
+import uuid
 import pandas as pd
 import yaml
+from src.data.metadata_semantics import normalize_column_name
 from src.data.schemas import validate_sample_metadata, validate_wide_abundance
+from src.data.roles import NON_OMICS_ROLES
 
 RAW_SUFFIXES = (".fastq", ".fastq.gz", ".fq", ".fq.gz", ".mzml", ".mzxml", ".raw")
 PROCESSED_ONLY_MESSAGE = "This portal accepts processed data only. Please process raw sequencing, mass-spectrometry, imaging, or other instrument data using the appropriate upstream pipeline before upload."
@@ -62,12 +67,6 @@ def read_processed_file(name: str, data: bytes) -> pd.DataFrame:
     if suffix == ".xlsx":
         return pd.read_excel(BytesIO(data))
     raise ValueError("Supported processed table formats are CSV, TSV, Parquet, and XLSX")
-
-
-def normalize_column_name(name: str) -> str:
-    return (
-        str(name).strip().lower().replace("-", "_").replace(" ", "_").replace(".", "_")
-    )
 
 
 def suggest_microbe_metabolite_column(
@@ -528,9 +527,6 @@ def validate_upload_bundle(
 def persist_temporary_dataset(
     *,
     dataset_name: str,
-    project_id: str,
-    producing_group: str,
-    description: str,
     dataset_type: str,
     validated: dict,
     is_example: bool = False,
@@ -549,29 +545,14 @@ def persist_temporary_dataset(
             filename = f"{role}.csv"
             table.to_csv(root / filename, index=False)
         files[role] = filename
-    non_omics_roles = {
-        "sample_metadata",
-        "clinical_metadata",
-        "taxonomy",
-        "metabolite_annotations",
-        "drug_metadata",
-        "candidate_genes",
-        "validation_evidence",
-        "species_assays",
-        "enzyme_assays",
-        "animals",
-        "animal_measurements",
-    }
-    omics = [role for role in validated["tables"] if role not in non_omics_roles]
+    omics = [role for role in validated["tables"] if role not in NON_OMICS_ROLES]
     metadata = {
         "dataset_id": dataset_id,
         "dataset_name": dataset_name,
-        "project_id": project_id,
-        "producing_group": producing_group,
         "omics": omics,
-        "description": description,
         "is_example": is_example,
         "is_temporary": True,
+        "source": "temporary/uploaded",
         "files": files,
         "capabilities": validated["capabilities"],
     }
@@ -581,9 +562,70 @@ def persist_temporary_dataset(
     return {**metadata, "dataset_path": str(root)}
 
 
+def temporary_dataset_signature(
+    *,
+    dataset_name: str,
+    dataset_type: str,
+    filenames: dict[str, str],
+    validated: dict,
+) -> str:
+    """Create a stable session signature for one validated upload state."""
+    payload = {
+        "dataset_name": dataset_name,
+        "dataset_type": dataset_type,
+        "filenames": dict(sorted(filenames.items())),
+        "tables": {},
+    }
+    for role, table in sorted((validated.get("tables") or {}).items()):
+        frame = table.copy()
+        frame.columns = [str(column) for column in frame.columns]
+        hashed_values = pd.util.hash_pandas_object(frame, index=True).astype("uint64")
+        payload["tables"][role] = {
+            "shape": frame.shape,
+            "columns": list(frame.columns),
+            "hash": hashlib.sha256(hashed_values.to_numpy().tobytes()).hexdigest(),
+        }
+    encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def register_temporary_dataset(
+    *,
+    registry: list[dict],
+    signatures: dict[str, str],
+    signature: str,
+    dataset_name: str,
+    dataset_type: str,
+    validated: dict,
+    is_example: bool = False,
+) -> tuple[list[dict], dict[str, str], dict, bool]:
+    """Register a validated upload once and return the active dataset record."""
+    if signature in signatures:
+        dataset_id = signatures[signature]
+        existing = next(
+            (record for record in registry if record.get("dataset_id") == dataset_id),
+            None,
+        )
+        if existing is not None:
+            return registry, signatures, existing, False
+
+    record = persist_temporary_dataset(
+        dataset_name=dataset_name,
+        dataset_type=dataset_type,
+        validated=validated,
+        is_example=is_example,
+    )
+    registry = [
+        item for item in registry if item.get("dataset_id") != record["dataset_id"]
+    ]
+    registry.append(record)
+    signatures = {**signatures, signature: record["dataset_id"]}
+    return registry, signatures, record, True
+
+
 def read_dataset_metadata(data: bytes) -> dict:
     result = yaml.safe_load(data.decode("utf-8")) or {}
-    for field in ["dataset_id", "dataset_name", "project_id", "files"]:
+    for field in ["dataset_id", "dataset_name", "files"]:
         if field not in result:
             raise ValueError(f"Dataset metadata is missing required field: {field}")
     return result

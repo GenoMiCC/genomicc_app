@@ -1,18 +1,29 @@
 import numpy as np
 import pandas as pd
 import pytest
-from src.analysis.biotransformation import candidate_correlations
-from src.analysis.donor_variability import donor_variability
-from src.analysis.drug_clustering import cluster_drugs
-from src.analysis.drug_microbiome import (
+from other_pages.drug_response.src.analysis.biotransformation import (
+    candidate_correlations,
+)
+from other_pages.drug_response.src.analysis.donor_variability import donor_variability
+from other_pages.drug_response.src.analysis.drug_clustering import cluster_drugs
+from other_pages.drug_response.src.analysis.drug_microbiome import (
     drug_control_responses,
     matched_drug_pair_distances,
     summarize_drug_pairs,
 )
-from src.analysis.gene_prioritization import validate_gene_input
-from src.analysis.metabolite_enrichment import directional_enrichment
-from src.analysis.species_metabolite import species_metabolite_associations
-from src.analysis.validation import time_course_summary, validate_evidence_status
+from other_pages.drug_response.src.analysis.gene_prioritization import (
+    validate_gene_input,
+)
+from other_pages.drug_response.src.analysis.metabolite_enrichment import (
+    directional_enrichment,
+)
+from other_pages.drug_response.src.analysis.species_metabolite import (
+    species_metabolite_associations,
+)
+from other_pages.drug_response.src.analysis.validation import (
+    time_course_summary,
+    validate_evidence_status,
+)
 
 
 def paired_fixture():

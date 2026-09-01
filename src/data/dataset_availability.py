@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
-from src.components.dataset_structure import role_label
 from src.data.discovery import dataset_file, discover_datasets
+from src.data.roles import role_label
+from src.data.table_schema import read_dataset_table
 
 
 ANALYSIS_READY_ROLES = {
@@ -32,13 +32,6 @@ DATASET_LABELS = {
     "riboseq": "Ribo-seq",
     "proteomics": "Proteomics",
 }
-
-
-def read_dataset_table(path: str | Path) -> pd.DataFrame:
-    path = Path(path)
-    if path.suffix == ".parquet":
-        return pd.read_parquet(path)
-    return pd.read_csv(path, sep="\t" if path.suffix == ".tsv" else ",")
 
 
 def active_dataset_record(session_state: dict[str, Any]) -> dict | None:
@@ -67,7 +60,10 @@ def active_dataset_record(session_state: dict[str, Any]) -> dict | None:
     return records[0] if records else None
 
 
-def dataset_availability_rows(dataset: dict | pd.Series | None) -> list[dict[str, str]]:
+def dataset_availability_rows(
+    dataset: dict | pd.Series | None,
+    selected_sample_ids: set[str] | None = None,
+) -> list[dict[str, str]]:
     if dataset is None:
         return []
 
@@ -87,6 +83,9 @@ def dataset_availability_rows(dataset: dict | pd.Series | None) -> list[dict[str
 
         if table.empty:
             continue
+
+        if selected_sample_ids is not None and "sample_id" in table:
+            table = table[table["sample_id"].astype(str).isin(selected_sample_ids)]
 
         samples = table["sample_id"].nunique() if "sample_id" in table else len(table)
         features = max(len(table.columns) - 1, 0) if "sample_id" in table else len(table.columns)

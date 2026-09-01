@@ -3,7 +3,6 @@ from __future__ import annotations
 import uuid
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
 from src.components.analysis_tree import (
@@ -15,14 +14,29 @@ from src.components.dataset_structure import (
     role_label,
     render_dataset_structure,
 )
+from src.components.metadata_summary import render_metadata_visual_summary
 from src.data.ingestion import (
     canonicalize_microbe_metabolite_table,
     detect_microbe_metabolite_structure,
-    normalize_abundance,
     read_processed_file,
+    register_temporary_dataset,
     suggest_microbe_metabolite_column,
+    temporary_dataset_signature,
     validate_microbe_metabolite_experiment,
     validate_upload_bundle,
+)
+from src.data.roles import SAMPLE_LEVEL_ROLES
+from src.data.table_schema import summarize_metadata_attributes
+from src.data.upload_tables import (
+    detect_identifier_column,
+    detect_upload_table_structure,
+    eligible_filter_columns,
+    feature_mapping_summary,
+    invalid_report,
+    normalize_feature_table,
+    normalize_sample_table,
+    safe_analysis_metadata_from_tables,
+    validation_status_message,
 )
 
 st.title("Upload & Explore")
@@ -40,27 +54,6 @@ PRIMARY_ROLES = {
     "microbe_metabolite": "Microbe-metabolite measurement table",
     "strain_metadata": "Strain metadata",
 }
-SAMPLE_LEVEL_ROLES = {
-    "sample_metadata",
-    "clinical_metadata",
-    "microbiome",
-    "amplicon",
-    "wgs",
-    "metabolomics",
-    "proteomics",
-    "transcriptomics",
-    "rnaseq",
-    "riboseq",
-    "single_cell_transcriptomics",
-    "epigenomics",
-    "spatial",
-    "imaging",
-    "phenotype",
-    "immune_phenotype",
-    "drug_response",
-    "drug_screen",
-    "treatment_response",
-}
 OTHER_ROLE_OPTIONS = {
     "Microbe-metabolite experiment": "microbe_metabolite",
     "Transcriptomics expression matrix": "transcriptomics",
@@ -73,268 +66,9 @@ OTHER_ROLE_OPTIONS = {
     "Mechanistic evidence table": "validation_evidence",
     "Other processed table": "other",
 }
-IDENTIFIER_CANDIDATES = {
-    "sample_id": {
-        "sample_id",
-        "sampleid",
-        "sample",
-        "sample_name",
-        "sample_identifier",
-        "specimen_id",
-        "stool_sample_id",
-    },
-    "feature_id": {
-        "feature_id",
-        "featureid",
-        "feature",
-        "taxon_id",
-        "otu_id",
-        "asv_id",
-        "metabolite_id",
-        "compound_id",
-    },
-    "pat_id": {"pat_id", "patient_id", "patient", "participant_id"},
-}
-
-
-def invalid_report(message: str) -> dict:
-    return {
-        "valid": False,
-        "errors": [message],
-        "warnings": [],
-        "information": [],
-        "overlap": {},
-        "capabilities": {},
-        "tables": {},
-    }
-
-
 @st.cache_data(show_spinner=False)
 def parse_uploaded_table(filename: str, content: bytes) -> pd.DataFrame:
     return read_processed_file(filename, content)
-
-
-def normalize_column_name(name: str) -> str:
-    return (
-        str(name).strip().lower().replace("-", "_").replace(" ", "_").replace(".", "_")
-    )
-
-
-def detect_identifier_column(df: pd.DataFrame, canonical: str) -> str | None:
-    normalized = {normalize_column_name(col): col for col in df.columns}
-    for candidate in IDENTIFIER_CANDIDATES[canonical]:
-        if candidate in normalized:
-            return normalized[candidate]
-    if canonical == "sample_id":
-        for col in df.columns:
-            lowered = normalize_column_name(col)
-            if "sample" in lowered and df[col].nunique(dropna=True) >= 1:
-                return col
-    if canonical == "feature_id":
-        for col in df.columns:
-            lowered = normalize_column_name(col)
-            if "feature" in lowered or "taxon" in lowered or "metabolite" in lowered:
-                return col
-    return None
-
-
-def detect_table_structure(role: str, df: pd.DataFrame) -> dict:
-    sample_col = detect_identifier_column(df, "sample_id")
-    feature_col = detect_identifier_column(df, "feature_id")
-    numeric_cols = [col for col in df.columns if pd.api.types.is_numeric_dtype(df[col])]
-    tidy = (
-        sample_col is not None
-        and feature_col is not None
-        and "value" in {normalize_column_name(col) for col in df.columns}
-    )
-    wide = sample_col is not None and len(numeric_cols) >= 1 and not tidy
-    if role in {"taxonomy", "metabolite_annotations", "drug_metadata"}:
-        interpretation = "Annotation / lookup table"
-    elif tidy:
-        interpretation = "Tidy sample-feature-value table"
-    elif wide:
-        interpretation = "Wide abundance / feature matrix"
-    elif sample_col:
-        interpretation = "Sample-level metadata table"
-    else:
-        interpretation = "General processed table"
-    return {
-        "rows": df.shape[0],
-        "columns": df.shape[1],
-        "sample_col": sample_col,
-        "feature_col": feature_col,
-        "numeric_features": len([col for col in numeric_cols if col != sample_col]),
-        "duplicate_rows": int(df.duplicated().sum()),
-        "duplicate_columns": int(pd.Index(df.columns).duplicated().sum()),
-        "interpretation": interpretation,
-    }
-
-
-def rename_identifier(df: pd.DataFrame, source_col: str | None, canonical: str):
-    if source_col is None or source_col == canonical:
-        return df.copy()
-    if source_col not in df.columns:
-        return df.copy()
-    if canonical in df.columns and source_col != canonical:
-        return df.copy()
-    return df.rename(columns={source_col: canonical}).copy()
-
-
-def value_column(df: pd.DataFrame) -> str | None:
-    for col in df.columns:
-        if normalize_column_name(col) == "value":
-            return col
-    return None
-
-
-def normalize_sample_table(df: pd.DataFrame, sample_col: str | None) -> pd.DataFrame:
-    return rename_identifier(df, sample_col, "sample_id")
-
-
-def normalize_feature_table(
-    df: pd.DataFrame,
-    sample_col: str | None,
-    role: str,
-) -> pd.DataFrame:
-    table = rename_identifier(df, sample_col, "sample_id")
-    feature_col = detect_identifier_column(table, "feature_id")
-    value_col = value_column(table)
-    if feature_col and value_col and "sample_id" in table.columns:
-        table = table.rename(columns={feature_col: "feature_id", value_col: "value"})
-        table = normalize_abundance(table)
-    if role in {"taxonomy", "metabolite_annotations"}:
-        feature_col = detect_identifier_column(table, "feature_id")
-        table = rename_identifier(table, feature_col, "feature_id")
-    return table
-
-
-def safe_analysis_metadata_from_tables(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    metadata = tables.get("sample_metadata", pd.DataFrame()).copy()
-    if metadata.empty or "sample_id" not in metadata:
-        return pd.DataFrame()
-    metadata["sample_id"] = metadata["sample_id"].astype(str)
-    metadata = metadata.drop_duplicates("sample_id")
-
-    clinical = tables.get("clinical_metadata")
-    if clinical is None or clinical.empty:
-        return metadata
-    clinical = clinical.copy()
-    if "sample_id" in clinical:
-        clinical["sample_id"] = clinical["sample_id"].astype(str)
-        if not clinical["sample_id"].duplicated().any():
-            add_cols = [
-                col
-                for col in clinical.columns
-                if col not in metadata.columns and col != "sample_id"
-            ]
-            if add_cols:
-                metadata = metadata.merge(
-                    clinical[["sample_id", *add_cols]], on="sample_id", how="left"
-                )
-    if "pat_id" in metadata and "pat_id" in clinical:
-        patient_cols = []
-        for col in clinical.columns:
-            if col in metadata.columns or col in {"sample_id", "pat_id"}:
-                continue
-            values_per_patient = clinical.groupby("pat_id")[col].nunique(dropna=True)
-            if values_per_patient.le(1).all():
-                patient_cols.append(col)
-        if patient_cols:
-            patient_table = clinical[["pat_id", *patient_cols]].drop_duplicates(
-                "pat_id"
-            )
-            metadata = metadata.merge(patient_table, on="pat_id", how="left")
-    return metadata
-
-
-@st.cache_data
-def summarize_metadata_attributes(df: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for col in df.columns:
-        series = df[col].dropna()
-        if series.empty:
-            rows.append(
-                {
-                    "Attribute": col,
-                    "Type": "empty",
-                    "Levels / range": "No non-missing values",
-                    "Counts / summary": "0 non-missing",
-                }
-            )
-            continue
-        unique_count = series.nunique()
-        non_missing = len(series)
-        numeric = pd.api.types.is_numeric_dtype(series)
-        parsed_dates = (
-            pd.to_datetime(series, errors="coerce")
-            if not numeric and "date" in col.lower()
-            else None
-        )
-        if parsed_dates is not None and parsed_dates.notna().any():
-            values = parsed_dates.dropna()
-            rows.append(
-                {
-                    "Attribute": col,
-                    "Type": "date",
-                    "Levels / range": (
-                        f"{values.min().date().isoformat()} → "
-                        f"{values.max().date().isoformat()}"
-                    ),
-                    "Counts / summary": f"{non_missing:,} non-missing values",
-                }
-            )
-        elif numeric and unique_count > 12:
-            rows.append(
-                {
-                    "Attribute": col,
-                    "Type": "numeric",
-                    "Levels / range": f"{series.min():.3g} → {series.max():.3g}",
-                    "Counts / summary": (
-                        f"median {series.median():.3g}; "
-                        f"{non_missing:,} non-missing values"
-                    ),
-                }
-            )
-        elif unique_count <= 12:
-            counts = series.astype(str).value_counts()
-            rows.append(
-                {
-                    "Attribute": col,
-                    "Type": "categorical",
-                    "Levels / range": ", ".join(counts.index),
-                    "Counts / summary": " / ".join(str(x) for x in counts.values),
-                }
-            )
-        else:
-            rows.append(
-                {
-                    "Attribute": col,
-                    "Type": "high-cardinality",
-                    "Levels / range": f"{unique_count:,} unique values",
-                    "Counts / summary": f"{non_missing:,} non-missing values",
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def eligible_filter_columns(metadata: pd.DataFrame) -> list[str]:
-    eligible = []
-    for col in metadata.columns:
-        if col == "sample_id":
-            continue
-        series = metadata[col].dropna()
-        if series.empty:
-            continue
-        unique_count = series.nunique()
-        if "id" in col.lower() and unique_count > 20:
-            continue
-        if pd.api.types.is_numeric_dtype(series):
-            eligible.append(col)
-        elif "date" in col.lower():
-            eligible.append(col)
-        elif unique_count <= 30:
-            eligible.append(col)
-    return eligible
 
 
 def apply_sample_filters(
@@ -395,106 +129,6 @@ def apply_sample_filters(
             if len(selected_values) != len(options):
                 active_filters[col] = selected_values
     return filtered, active_filters
-
-
-def selected_data_summary_from_tables(
-    tables: dict[str, pd.DataFrame], selected_sample_ids: set[str]
-) -> pd.DataFrame:
-    rows = []
-    selected_count = len(selected_sample_ids)
-    for role, table in tables.items():
-        if "sample_id" in table.columns:
-            available = set(table["sample_id"].astype(str)) & selected_sample_ids
-            rows.append(
-                {
-                    "Data layer": role_label(role),
-                    "Samples available": f"{len(available):,} / {selected_count:,}",
-                    "Features / attributes": max(table.shape[1] - 1, 0),
-                }
-            )
-        else:
-            rows.append(
-                {
-                    "Data layer": role_label(role),
-                    "Samples available": "Reference table",
-                    "Features / attributes": table.shape[1],
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def feature_mapping_summary(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    rows = []
-    microbiome_features = set()
-    for role in ["microbiome", "amplicon", "wgs"]:
-        table = tables.get(role)
-        if table is not None and "sample_id" in table.columns:
-            microbiome_features |= {
-                str(col) for col in table.columns if col != "sample_id"
-            }
-    taxonomy = tables.get("taxonomy")
-    if microbiome_features and taxonomy is not None and "feature_id" in taxonomy:
-        annotated = set(taxonomy["feature_id"].astype(str))
-        rows.append(
-            {
-                "Connection": "Microbiome features → taxonomy",
-                "Matched": len(microbiome_features & annotated),
-                "Expected": len(microbiome_features),
-                "Unmatched": len(microbiome_features - annotated),
-                "Severity": "Warning" if microbiome_features - annotated else "Valid",
-            }
-        )
-
-    metabolomics = tables.get("metabolomics")
-    annotations = tables.get("metabolite_annotations")
-    if (
-        metabolomics is not None
-        and "sample_id" in metabolomics.columns
-        and annotations is not None
-        and "feature_id" in annotations
-    ):
-        metabolite_features = {
-            str(col) for col in metabolomics.columns if col != "sample_id"
-        }
-        annotated = set(annotations["feature_id"].astype(str))
-        rows.append(
-            {
-                "Connection": "Metabolomics features → metabolite annotations",
-                "Matched": len(metabolite_features & annotated),
-                "Expected": len(metabolite_features),
-                "Unmatched": len(metabolite_features - annotated),
-                "Severity": "Warning" if metabolite_features - annotated else "Valid",
-            }
-        )
-    return pd.DataFrame(rows)
-
-
-def omics_feature_summary(tables: dict[str, pd.DataFrame]) -> str:
-    parts = []
-    for role in ["microbiome", "amplicon", "wgs", "metabolomics", "proteomics"]:
-        table = tables.get(role)
-        if table is not None and "sample_id" in table.columns:
-            parts.append(
-                f"{max(table.shape[1] - 1, 0):,} {role_label(role).lower()} features"
-            )
-    return ", ".join(parts)
-
-
-def validation_status_message(report: dict) -> str:
-    overlap = report.get("overlap") or {}
-    connected = overlap.get("connected_samples", 0)
-    tables = report.get("tables", {})
-    feature_text = omics_feature_summary(tables)
-    limitations = len(report.get("warnings", []))
-    if limitations:
-        return (
-            f"✓ Dataset valid for analysis with {limitations} limitation"
-            f"{'s' if limitations != 1 else ''}: {connected:,} connected samples"
-            + (f" and {feature_text}." if feature_text else ".")
-        )
-    return f"✓ Dataset valid for analysis: {connected:,} connected samples" + (
-        f" and {feature_text}." if feature_text else "."
-    )
 
 
 def upload_slot(label: str, key: str):
@@ -577,7 +211,7 @@ def parsed_uploads(uploaded_files: dict[str, object]) -> tuple[dict, dict]:
 
 
 def render_preview_tab(role: str, filename: str, df: pd.DataFrame):
-    detection = detect_table_structure(role, df)
+    detection = detect_upload_table_structure(role, df)
     identifiers = []
 
     if detection["sample_col"]:
@@ -776,135 +410,19 @@ def render_microbe_metabolite_mapping(df: pd.DataFrame) -> tuple[pd.DataFrame | 
     return canonical, mapping
 
 
-TECHNICAL_METADATA_FIELDS = {
-    "patient_id",
-    "sample_id",
-    "stool_sample_id",
-    "donor_id",
-    "pair_id",
-    "experiment_id",
-    "project_id",
-    "dataset_id",
-    "feature_id",
-    "filename",
-    "file_name",
-    "file_path",
-    "path",
-    "uuid",
-    "hash",
-    "index",
-    "url",
-    "connection_id",
-}
-
-
-def metadata_column_kind(metadata: pd.DataFrame, column: str) -> str | None:
-    normalized = normalize_column_name(column)
-    if (
-        normalized in TECHNICAL_METADATA_FIELDS
-        or normalized.endswith("_id")
-        or normalized.endswith("_unit")
-    ):
-        return None
-
-    series = metadata[column]
-    values = series.dropna()
-    if values.empty or values.nunique() <= 1:
-        return None
-
-    parsed_dates = pd.to_datetime(values, errors="coerce")
-    if "date" in normalized and parsed_dates.notna().any():
-        return "line"
-
-    if pd.api.types.is_numeric_dtype(values):
-        return "boxplot" if len(values) >= 12 else "histogram"
-
-    unique_count = values.astype(str).nunique()
-    if unique_count <= 5:
-        return "pie"
-    if unique_count <= 30:
-        return "bar"
-    return None
-
-
-def metadata_summary_chart(metadata: pd.DataFrame, column: str, kind: str):
-    label = column.replace("_", " ").title()
-    values = metadata[column]
-    if kind == "line":
-        parsed = pd.to_datetime(values, errors="coerce")
-        counts = parsed.dropna().dt.date.value_counts().sort_index().reset_index()
-        counts.columns = [column, "count"]
-        if counts.empty:
-            return None
-        fig = px.line(counts, x=column, y="count", markers=True, title=label)
-    elif kind == "histogram":
-        numeric = pd.to_numeric(values, errors="coerce").dropna()
-        if numeric.empty:
-            return None
-        fig = px.histogram(pd.DataFrame({column: numeric}), x=column, title=label)
-    elif kind == "boxplot":
-        numeric = pd.to_numeric(values, errors="coerce").dropna()
-        if numeric.empty:
-            return None
-        fig = px.box(pd.DataFrame({column: numeric}), y=column, points="all", title=label)
-    else:
-        plot_data = values.where(values.notna(), "Missing").astype(str)
-        counts = plot_data.value_counts().head(15).reset_index()
-        counts.columns = [column, "count"]
-        if kind == "pie":
-            fig = px.pie(counts, names=column, values="count", hole=0.45, title=label)
-        else:
-            counts = counts.sort_values("count", ascending=True)
-            fig = px.bar(
-                counts,
-                x="count",
-                y=column,
-                orientation="h",
-                title=label,
-            )
-    fig.update_layout(
-        height=250,
-        margin=dict(l=8, r=8, t=42, b=24),
-        showlegend=kind == "pie",
-    )
-    fig.update_xaxes(title=None)
-    fig.update_yaxes(title=None)
-    return fig
-
-
-def render_metadata_visual_summary(metadata: pd.DataFrame) -> None:
-    chart_fields = [
-        (column, kind)
-        for column in metadata.columns
-        if (kind := metadata_column_kind(metadata, column)) is not None
-    ]
-    if not chart_fields:
-        st.info("No suitable metadata fields are available for compact charts.")
-        return
-
-    for offset in range(0, len(chart_fields), 3):
-        columns = st.columns(3)
-        for container, (field, kind) in zip(columns, chart_fields[offset : offset + 3]):
-            with container:
-                fig = metadata_summary_chart(metadata, field, kind)
-                if fig is not None:
-                    st.plotly_chart(
-                        fig,
-                        use_container_width=True,
-                        key=f"upload_metadata_summary_{field}",
-                    )
-
-
 def build_mapped_tables(
     parsed_tables: dict[str, pd.DataFrame],
-    dataset_project: str,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, dict]]:
+
     mapped_tables = {}
     mapping = {}
+
     for role, df in parsed_tables.items():
+
         if role == "microbe_metabolite":
             microbe_mapping = st.session_state.get("microbe_metabolite_mapping", {})
             input_format = microbe_mapping.get("input_format", "long")
+
             try:
                 table = canonicalize_microbe_metabolite_table(
                     df,
@@ -913,17 +431,25 @@ def build_mapped_tables(
                 )
             except Exception:
                 table = df.copy()
+
             mapped_tables[role] = table
             mapping[role] = microbe_mapping
             continue
+
         is_sample_level = role in SAMPLE_LEVEL_ROLES
+
         detected_sample = detect_identifier_column(df, "sample_id")
+
         use_sample_mapping = st.session_state.get(
-            f"map_use_{role}", is_sample_level and detected_sample is not None
+            f"map_use_{role}",
+            is_sample_level and detected_sample is not None,
         )
+
         selected_sample_col = st.session_state.get(
-            f"map_col_{role}", detected_sample or "Not connected"
+            f"map_col_{role}",
+            detected_sample or "Not connected",
         )
+
         if (
             is_sample_level
             and use_sample_mapping
@@ -932,8 +458,7 @@ def build_mapped_tables(
             table = normalize_sample_table(df, selected_sample_col)
         else:
             table = df.copy()
-        if role == "sample_metadata" and "project_id" not in table.columns:
-            table["project_id"] = dataset_project
+
         if role in {
             "microbiome",
             "amplicon",
@@ -956,18 +481,24 @@ def build_mapped_tables(
             "metabolite_annotations",
         }:
             table = normalize_feature_table(table, "sample_id", role)
+
         mapped_tables[role] = table
+
         mapping[role] = {
             "use_sample_mapping": use_sample_mapping,
             "source_sample_column": (
-                selected_sample_col if selected_sample_col != "Not connected" else None
+                selected_sample_col
+                if selected_sample_col != "Not connected"
+                else None
             ),
             "canonical_sample_column": (
                 "sample_id"
-                if use_sample_mapping and selected_sample_col != "Not connected"
+                if use_sample_mapping
+                and selected_sample_col != "Not connected"
                 else None
             ),
         }
+
     return mapped_tables, mapping
 
 
@@ -1006,25 +537,17 @@ st.info(
 )
 
 st.subheader("Dataset information")
-i1, i2, i3 = st.columns([2, 1, 2])
-dataset_name = i1.text_input(
+
+dataset_name = st.text_input(
     "Dataset name",
     placeholder="My processed multi-omics dataset",
     key="upload_dataset_name",
 )
-project = i2.selectbox("Project", PROJECTS, key="upload_project")
-producing_group = i3.text_input("Producing group", key="upload_producing_group")
-description = st.text_area(
-    "Description (optional)",
-    placeholder="Short description of the uploaded processed dataset.",
-    key="upload_description",
-)
+
 dataset_info = {
     "dataset_name": dataset_name,
-    "project_id": project,
-    "producing_group": producing_group,
-    "description": description,
 }
+
 if st.session_state.get("upload_workspace"):
     st.session_state["upload_workspace"]["dataset_info"] = dataset_info
 
@@ -1211,7 +734,7 @@ for role, table in raw_tables.items():
         c3.caption(f"`{feature_col}`" if feature_col else "not detected")
         c4.caption("annotation")
 
-mapped_tables, identifier_mapping = build_mapped_tables(raw_tables, project)
+mapped_tables, identifier_mapping = build_mapped_tables(raw_tables)
 sample_sets = {
     role: set(table["sample_id"].dropna().astype(str))
     for role, table in mapped_tables.items()
@@ -1296,6 +819,34 @@ elif "microbe_metabolite_summary" in report:
 else:
     st.success(validation_status_message(report))
 
+if report.get("valid") and report.get("tables"):
+    dataset_type = (
+        "microbe_metabolite"
+        if "microbe_metabolite" in report.get("tables", {})
+        else "multi_omics"
+    )
+    signature = temporary_dataset_signature(
+        dataset_name=dataset_name,
+        dataset_type=dataset_type,
+        filenames=filenames,
+        validated=report,
+    )
+    registry, signatures, record, created = register_temporary_dataset(
+        registry=st.session_state.get("temporary_datasets", []),
+        signatures=st.session_state.get("registered_temporary_datasets", {}),
+        signature=signature,
+        dataset_name=dataset_name or "Uploaded processed dataset",
+        dataset_type=dataset_type,
+        validated=report,
+    )
+    st.session_state["temporary_datasets"] = registry
+    st.session_state["registered_temporary_datasets"] = signatures
+    st.session_state["active_temporary_dataset_id"] = record["dataset_id"]
+    if created:
+        st.caption(f"Registered temporary dataset: `{record['dataset_id']}`")
+    else:
+        st.caption(f"Using registered temporary dataset: `{record['dataset_id']}`")
+
 with st.expander("View validation details", expanded=False):
     for message in report["warnings"]:
         st.warning(f"⚠ {message}")
@@ -1354,11 +905,19 @@ if validated_tables:
     if analysis_metadata.empty:
         strain_metadata = validated_tables.get("strain_metadata")
         if strain_metadata is not None and not strain_metadata.empty:
-            render_metadata_visual_summary(strain_metadata)
+            render_metadata_visual_summary(
+                strain_metadata,
+                columns_per_row=3,
+                key_prefix="upload_metadata_summary",
+            )
         else:
             st.info("No metadata is available for summary.")
     else:
-        render_metadata_visual_summary(analysis_metadata)
+        render_metadata_visual_summary(
+            analysis_metadata,
+            columns_per_row=3,
+            key_prefix="upload_metadata_summary",
+        )
 
     st.session_state["identifier_mapping"] = identifier_mapping
     update_upload_workspace(

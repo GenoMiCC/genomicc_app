@@ -7,7 +7,7 @@ from collections.abc import Callable
 import pandas as pd
 import streamlit as st
 
-from src.components.dataset_structure import role_category, role_label
+from src.data.roles import role_category, role_label
 
 DISPLAY_COLUMNS = [
     "Data layer",

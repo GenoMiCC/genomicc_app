@@ -19,14 +19,13 @@ pages = {
     ],
     "ANALYSIS": [
         st.Page("pages/3_Overview.py", title="Metadata Overview", icon="📋"),
+        st.Page(
+            "pages/6_Cross_Dataset_Overview.py",
+            title="Cross-Dataset Overview",
+            icon="🗂️",
+        ),
         st.Page("pages/4_Microbiome.py", title="Microbiome", icon="🦠"),
         st.Page("pages/5_Metabolomics.py", title="Metabolomics", icon="🧪"),
-        st.Page("pages/6_Treatment_Effects.py", title="Treatment Effects", icon="💊"),
-        st.Page(
-            "pages/7_Drug_Response_Integration.py",
-            title="Drug Response Integration",
-            icon="🔗",
-        ),
         st.Page(
             "pages/8_Multi_Omics_Integration.py",
             title="Multi-Omics Integration",

@@ -5,11 +5,9 @@ from pathlib import Path
 import pandas as pd
 import yaml
 from src.config import FILE_STORAGE_DIR
-from src.data.demo_data import generate_demo_data
 
 
 def discover_datasets(storage_root: str | Path = FILE_STORAGE_DIR) -> pd.DataFrame:
-    generate_demo_data()
     root = Path(storage_root)
     rows = []
     if not root.exists():

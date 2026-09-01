@@ -2,13 +2,13 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from src.analysis.drug_similarity import (
+from other_pages.shared.src.analysis.drug_similarity import (
     matrix_permutation_test,
     response_similarity,
     synthetic_fingerprints,
     tanimoto_matrix,
 )
-from src.analysis.strain_community import (
+from other_pages.treatment_effects.src.analysis.strain_community import (
     community_response,
     prediction_agreement,
     strain_correlations,
@@ -17,7 +17,7 @@ from src.components.filters import global_filters
 from src.components.downloads import download_network, download_results
 from src.components.dataset_selector import analysis_dataset_selector
 from src.data.loaders import load_matrix, load_strain_sensitivity, load_table
-from src.visualization.common import heatmap
+from other_pages.treatment_effects.src.visualization.common import heatmap
 from src.visualization.network_plots import matrix_network, matrix_network_tables
 from src.services.exports import build_analysis_metadata
 

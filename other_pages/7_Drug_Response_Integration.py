@@ -5,35 +5,57 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from src.analysis.biotransformation import candidate_correlations
-from src.analysis.differential import all_drug_differential
-from src.analysis.donor_variability import donor_variability
-from src.analysis.drug_clustering import cluster_drugs, enrichment_profile
-from src.analysis.drug_microbiome import (
+from other_pages.drug_response.src.analysis.biotransformation import (
+    candidate_correlations,
+)
+from other_pages.drug_response.src.analysis.differential import all_drug_differential
+from other_pages.drug_response.src.analysis.donor_variability import donor_variability
+from other_pages.drug_response.src.analysis.drug_clustering import (
+    cluster_drugs,
+    enrichment_profile,
+)
+from other_pages.drug_response.src.analysis.drug_microbiome import (
     continuous_association,
     drug_control_responses,
     matched_drug_pair_distances,
     structural_group_test,
     summarize_drug_pairs,
 )
-from src.analysis.drug_similarity import synthetic_fingerprints, tanimoto_matrix
-from src.analysis.gene_prioritization import candidate_gene_table
-from src.analysis.in_vivo import in_vivo_availability
-from src.analysis.metabolite_enrichment import directional_enrichment
-from src.analysis.species_metabolite import species_metabolite_associations
-from src.analysis.validation import time_course_summary, validate_evidence_status
+from other_pages.shared.src.analysis.drug_similarity import (
+    synthetic_fingerprints,
+    tanimoto_matrix,
+)
+from other_pages.drug_response.src.analysis.gene_prioritization import (
+    candidate_gene_table,
+)
+from other_pages.drug_response.src.analysis.in_vivo import in_vivo_availability
+from other_pages.drug_response.src.analysis.metabolite_enrichment import (
+    directional_enrichment,
+)
+from other_pages.drug_response.src.analysis.species_metabolite import (
+    species_metabolite_associations,
+)
+from other_pages.drug_response.src.analysis.validation import (
+    time_course_summary,
+    validate_evidence_status,
+)
 from src.components.filters import global_filters
 from src.components.downloads import download_network, download_results
 from src.components.dataset_selector import analysis_dataset_selector
 from src.data.loaders import load_matrix, load_table
-from src.visualization.drug_response_plots import (
+from other_pages.drug_response.src.visualization.drug_response_plots import (
     donor_variability_plot,
     pair_group_plot,
     question,
     ranked_associations,
 )
-from src.visualization.mechanism_plots import candidate_flow
-from src.visualization.validation_plots import evidence_matrix, time_course
+from other_pages.drug_response.src.visualization.mechanism_plots import (
+    candidate_flow,
+)
+from other_pages.drug_response.src.visualization.validation_plots import (
+    evidence_matrix,
+    time_course,
+)
 from src.services.exports import build_analysis_metadata
 
 st.title("Drug Response Integration")

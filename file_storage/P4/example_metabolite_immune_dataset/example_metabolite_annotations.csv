@@ -1,9 +1,9 @@
-feature_id,metabolite_name,HMDB_subclass,annotation_confidence
-example_metabolite_annotations_001,Example feature 1,Demo subclass,demo
-example_metabolite_annotations_002,Example feature 2,Demo subclass,demo
-example_metabolite_annotations_003,Example feature 3,Demo subclass,demo
-example_metabolite_annotations_004,Example feature 4,Demo subclass,demo
-example_metabolite_annotations_005,Example feature 5,Demo subclass,demo
-example_metabolite_annotations_006,Example feature 6,Demo subclass,demo
-example_metabolite_annotations_007,Example feature 7,Demo subclass,demo
-example_metabolite_annotations_008,Example feature 8,Demo subclass,demo
+feature_id,metabolite_name,HMDB_subclass,annotation_confidence,unit
+Leucine,Leucine,Amino acids,demo_named,normalized intensity
+Valine,Valine,Amino acids,demo_named,µM
+Isoleucine,Isoleucine,Amino acids,demo_named,normalized intensity
+Glutamate,Glutamate,Amino acids,demo_named,normalized intensity
+Citrate,Citrate,Organic acids,demo_named,normalized intensity
+Phenylalanine,Phenylalanine,Aromatic amino acids,demo_named,normalized intensity
+Tryptophan,Tryptophan,Aromatic amino acids,demo_named,normalized intensity
+Kynurenine,Kynurenine,Tryptophan metabolism,demo_named,normalized intensity

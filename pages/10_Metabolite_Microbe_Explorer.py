@@ -11,6 +11,7 @@ from plotly.subplots import make_subplots
 from scipy.cluster.hierarchy import dendrogram, leaves_list, linkage
 
 from src.components.downloads import download_results
+from src.components.metadata_filters import apply_metadata_filters
 from src.data.loaders import load_dataset_role
 
 st.title("Metabolite-Microbe Explorer")
@@ -25,15 +26,20 @@ CANONICAL_COLUMN_ORDER = [
     "sample_name",
 ]
 CANONICAL_COLUMNS = set(CANONICAL_COLUMN_ORDER)
-
-
-def display_label(value: str) -> str:
-    return str(value).replace("_", " ").replace("id", "ID").title()
+HEATMAP_PALETTE_OPTIONS = ["Viridis", "RdBu", "Blue-Red", "Plasma"]
+HEATMAP_PALETTE_MAP = {
+    "Blue-Red": "Bluered",
+    "RdBu": "RdBu",
+    "Viridis": "Viridis",
+    "Plasma": "Plasma",
+}
 
 
 def load_workspace_dataset() -> dict | None:
     workspace = st.session_state.get("upload_workspace") or {}
     report = workspace.get("validation") or {}
+    if report.get("valid") and st.session_state.get("active_temporary_dataset_id"):
+        return None
     tables = report.get("tables") or {}
     measurements = tables.get("microbe_metabolite")
     if measurements is None or measurements.empty:
@@ -133,88 +139,6 @@ def connected_metadata(measurements: pd.DataFrame, metadata: pd.DataFrame) -> pd
     else:
         result["strain_display"] = result["species_or_strain"]
     return result
-
-
-def eligible_filter_columns(data: pd.DataFrame) -> list[str]:
-    excluded = CANONICAL_COLUMNS | {"connection_id", "strain_display"}
-    fields = []
-    for column in data.columns:
-        if column in excluded or column.endswith("_unit"):
-            continue
-        values = data[column].dropna()
-        if values.empty or values.nunique() <= 1:
-            continue
-        if "id" in column.lower() and values.nunique() > 20:
-            continue
-        if pd.api.types.is_numeric_dtype(values):
-            fields.append(column)
-        elif "date" in column.lower():
-            fields.append(column)
-        elif values.nunique() <= 30:
-            fields.append(column)
-    return fields
-
-
-def apply_metadata_filters(data: pd.DataFrame, fields: list[str]) -> tuple[pd.DataFrame, dict]:
-    if not fields:
-        st.info("Connected metadata is not available for filtering.")
-        return data.copy(), {}
-
-    selected_fields = st.multiselect(
-        "Metadata filters",
-        fields,
-        key="mm_filter_fields",
-        help="Filters apply to all visualizations below.",
-    )
-    filtered = data.copy()
-    filters = {}
-    if selected_fields:
-        for offset in range(0, len(selected_fields), 3):
-            columns = st.columns(3)
-            for container, field in zip(columns, selected_fields[offset : offset + 3]):
-                series = data[field]
-                with container:
-                    if pd.api.types.is_numeric_dtype(series):
-                        values = pd.to_numeric(series, errors="coerce").dropna()
-                        if values.empty or values.min() == values.max():
-                            continue
-                        selected = st.slider(
-                            display_label(field),
-                            min_value=float(values.min()),
-                            max_value=float(values.max()),
-                            value=(float(values.min()), float(values.max())),
-                            key=f"mm_filter_{field}",
-                        )
-                        numeric = pd.to_numeric(filtered[field], errors="coerce")
-                        filtered = filtered[numeric.between(selected[0], selected[1])]
-                        filters[field] = selected
-                    elif "date" in field.lower():
-                        dates = pd.to_datetime(series, errors="coerce").dropna()
-                        if dates.empty:
-                            continue
-                        selected = st.date_input(
-                            display_label(field),
-                            value=(dates.min().date(), dates.max().date()),
-                            key=f"mm_filter_{field}",
-                        )
-                        if isinstance(selected, tuple) and len(selected) == 2:
-                            parsed = pd.to_datetime(filtered[field], errors="coerce")
-                            low = pd.to_datetime(selected[0])
-                            high = pd.to_datetime(selected[1])
-                            filtered = filtered[parsed.between(low, high)]
-                            filters[field] = [str(selected[0]), str(selected[1])]
-                    else:
-                        options = sorted(series.dropna().astype(str).unique())
-                        selected = st.multiselect(
-                            display_label(field),
-                            options,
-                            default=options,
-                            key=f"mm_filter_{field}",
-                        )
-                        filtered = filtered[filtered[field].astype(str).isin(selected)]
-                        if len(selected) != len(options):
-                            filters[field] = selected
-    return filtered, filters
 
 
 def cohort_text(data: pd.DataFrame) -> str:
@@ -459,7 +383,13 @@ def replicate_qc_table(data: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def qc_heatmap_figure(qc: pd.DataFrame, metric_col: str, metric_label: str, threshold: float | None) -> go.Figure:
+def qc_heatmap_figure(
+    qc: pd.DataFrame,
+    metric_col: str,
+    metric_label: str,
+    threshold: float | None,
+    palette: str,
+) -> go.Figure:
     matrix = qc.pivot(index="metabolite", columns="strain_display", values=metric_col)
     hover = qc.pivot(index="metabolite", columns="strain_display", values="replicate_values").reindex(index=matrix.index, columns=matrix.columns)
     mean = qc.pivot(index="metabolite", columns="strain_display", values="mean").reindex(index=matrix.index, columns=matrix.columns)
@@ -471,7 +401,7 @@ def qc_heatmap_figure(qc: pd.DataFrame, metric_col: str, metric_label: str, thre
             z=matrix.to_numpy(),
             x=matrix.columns,
             y=matrix.index,
-            colorscale="YlOrRd" if metric_col == "cv_percent" else "Viridis",
+            colorscale=palette,
             colorbar=dict(title=f"Lower variability <- {metric_label} -> Higher variability"),
             customdata=custom,
             hovertemplate=(
@@ -542,9 +472,22 @@ dataset = dataset_lookup[selected_dataset_id]
 measurements = clean_measurements(dataset["measurements"])
 data = connected_metadata(measurements, dataset["metadata"])
 
-st.subheader("Filter samples for analysis")
-eligible_filters = eligible_filter_columns(data)
-filtered, active_filters = apply_metadata_filters(data, eligible_filters)
+metadata_columns = [
+    column
+    for column in data.columns
+    if column not in CANONICAL_COLUMNS and column != "strain_display"
+]
+filter_metadata = data[["connection_id", *metadata_columns]].drop_duplicates(
+    "connection_id"
+)
+filtered_metadata, active_filters = apply_metadata_filters(
+    filter_metadata,
+    "mm_analysis",
+    True,
+    excluded_columns={"connection_id"},
+)
+filtered_connections = set(filtered_metadata["connection_id"].astype(str))
+filtered = data[data["connection_id"].astype(str).isin(filtered_connections)]
 
 valid_measurements = filtered.dropna(subset=["measurement_value"]).copy()
 if valid_measurements.empty:
@@ -695,11 +638,10 @@ with tab3:
     default_palette = "RdBu" if view == "Metabolite-wise scaled (z-score)" else "Viridis"
     palette = c4.selectbox(
         "Color palette",
-        ["Viridis", "RdBu", "Blue-Red", "Plasma"],
-        index=["Viridis", "RdBu", "Blue-Red", "Plasma"].index(default_palette),
+        HEATMAP_PALETTE_OPTIONS,
+        index=HEATMAP_PALETTE_OPTIONS.index(default_palette),
         key=f"mm_t3_palette_{view}",
     )
-    palette_map = {"Blue-Red": "Bluered", "RdBu": "RdBu", "Viridis": "Viridis", "Plasma": "Plasma"}
     with st.expander("How are heatmap values and clustering calculated?", expanded=False):
         st.write(
             "**Raw:** measured concentration/intensity in the original scale. "
@@ -720,7 +662,7 @@ with tab3:
     fig = clustered_heatmap_figure(
         matrix,
         view=view,
-        palette=palette_map[palette],
+        palette=HEATMAP_PALETTE_MAP[palette],
         cluster_strains=cluster_strains,
         cluster_metabolites=cluster_metabolites,
     )
@@ -746,7 +688,7 @@ with tab3:
     )
 
 with tab4:
-    c1, c2, c3 = st.columns([1, 2, 1])
+    c1, c2, c3, c4 = st.columns([1, 2, 1, 1.2])
     metric = c1.radio("Metric", ["CV (%)", "SD"], horizontal=True, key="mm_t4_metric")
     metabolite_choice = c2.selectbox(
         "Metabolite", ["All metabolites", *metabolites], key="mm_t4_metabolite"
@@ -760,6 +702,13 @@ with tab4:
             step=1.0,
             key="mm_t4_cv_threshold",
         )
+    default_qc_palette = "Plasma" if metric == "CV (%)" else "Viridis"
+    qc_palette = c4.selectbox(
+        "Color palette",
+        HEATMAP_PALETTE_OPTIONS,
+        index=HEATMAP_PALETTE_OPTIONS.index(default_qc_palette),
+        key=f"mm_t4_palette_{metric}",
+    )
 
     qc = replicate_qc_table(valid_measurements)
     metric_col = "cv_percent" if metric == "CV (%)" else "sd"
@@ -789,6 +738,7 @@ with tab4:
             metric_col,
             metric_label,
             threshold if metric == "CV (%)" else None,
+            HEATMAP_PALETTE_MAP[qc_palette],
         )
         st.plotly_chart(fig, use_container_width=True)
         download_selection = f"all_{metric_label}"

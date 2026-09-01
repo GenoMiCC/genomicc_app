@@ -17,6 +17,8 @@ from src.components.dataset_selector import (
     sequencing_role_selector,
 )
 from src.data.loaders import load_dataset_matrix, load_dataset_role
+from src.components.metadata_filters import apply_metadata_filters
+from src.data.metadata_semantics import display_label as _display_label
 from src.services.exports import (
     build_analysis_metadata,
 )
@@ -61,10 +63,6 @@ def cached_pca(
     data: pd.DataFrame, transform: str, n_components: int
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
     return pca_result(data, transform, n_components)
-
-
-def _display_label(value: str) -> str:
-    return str(value).replace("_", " ").replace("id", "ID").title()
 
 
 def _sample_id_column(data: pd.DataFrame) -> pd.DataFrame:
@@ -260,11 +258,19 @@ if micro.empty:
     st.warning("No microbiome samples match the active cohort.")
     st.stop()
 
-total_samples = (
-    metadata.sample_id.nunique()
-    if "sample_id" in metadata
-    else micro.sample_id.nunique()
+base_sample_total = selected_metadata.sample_id.nunique()
+st.caption(f"{project_id} · {dataset.get('dataset_name', 'Selected dataset')}")
+selected_metadata, active_filters = apply_metadata_filters(
+    selected_metadata, "micro_analysis", True
 )
+cohort_ids = set(selected_metadata.sample_id.astype(str))
+micro = micro[micro.sample_id.astype(str).isin(cohort_ids)]
+
+if micro.empty:
+    st.warning("No microbiome samples match the active filters.")
+    st.stop()
+
+total_samples = base_sample_total
 selected_samples = micro.sample_id.nunique()
 feature_count = micro.feature_id.nunique()
 cohort_text = (
@@ -272,7 +278,6 @@ cohort_text = (
     if selected_samples == total_samples
     else f"{selected_samples:,} of {total_samples:,} samples selected · {feature_count:,} microbial features"
 )
-st.caption(f"{project_id} · {dataset.get('dataset_name', 'Selected dataset')}")
 st.markdown(f"**{cohort_text}**")
 
 metadata_fields = _eligible_metadata(selected_metadata)

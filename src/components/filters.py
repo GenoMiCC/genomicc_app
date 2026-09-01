@@ -2,6 +2,13 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 from src.data.loaders import load_table
+from src.data.metadata_semantics import (
+    CONTROL_ALIASES,
+    PATIENT_ID_ALIASES,
+    SAMPLE_TYPE_ALIASES,
+    TIME_ALIASES,
+    TREATMENT_ALIASES,
+)
 
 
 def global_filters(
@@ -17,16 +24,14 @@ def global_filters(
         choices["project_id"] = projects.project_id.tolist()
     if "experiment_id" in experiments:
         choices["experiment_id"] = experiments.experiment_id.tolist()
-    for column in (
-        "donor_id",
-        "patient_id",
-        "sample_type",
-        "treatment_group",
-        "treatment_status",
-        "treatment_id",
-        "control_type",
-        "time_point",
-    ):
+    filter_candidates = (
+        PATIENT_ID_ALIASES
+        + SAMPLE_TYPE_ALIASES
+        + TREATMENT_ALIASES
+        + CONTROL_ALIASES
+        + TIME_ALIASES
+    )
+    for column in dict.fromkeys(filter_candidates):
         if column in samples:
             values = sorted(samples[column].dropna().astype(str).unique())
             if values:
