@@ -16,7 +16,7 @@ PROJECTS = [
     (
         "P1",
         "Microbiome-mediated drug metabolism and therapy response in CRC",
-        "H. Brenner & T. Clavel",
+        "T. Zhan & M. Zimmermann-Kogadeeva",
         "Microbiome, metabolomics, drug metabolism, organoids and clinical response",
     ),
     (
@@ -432,7 +432,7 @@ def _p1(rng: np.random.Generator) -> None:
             "dataset_id": "example_P1_001",
             "dataset_name": "Example drug-microbiome dataset",
             "project_id": "P1",
-            "producing_group": "H. Brenner & T. Clavel",
+            "producing_group": "T. Zhan & M. Zimmermann-Kogadeeva",
             "omics": ["microbiome", "metabolomics"],
             "sample_type": ["Stool", "Blood"],
             "description": "Synthetic longitudinal example dataset demonstrating microbiome and metabolomics sample availability across irregular clinical visits.",

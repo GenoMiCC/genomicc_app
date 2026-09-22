@@ -1,7 +1,7 @@
 dataset_id: example_P1_001
 dataset_name: Example drug-microbiome dataset
 project_id: P1
-producing_group: H. Brenner & T. Clavel
+producing_group: T. Zhan & M. Zimmermann-Kogadeeva
 omics:
 - microbiome
 - metabolomics
