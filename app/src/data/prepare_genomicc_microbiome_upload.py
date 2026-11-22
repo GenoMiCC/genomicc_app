@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pandas as pd
 
-APP_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DATA_ROOT = APP_ROOT.parent / "Genomicc"
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_DATA_ROOT = REPO_ROOT.parent / "Genomicc"
 
 
 def read_tsv(path: Path) -> pd.DataFrame:
@@ -198,7 +198,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=APP_ROOT / "prepared_uploads" / "genomicc_microbiome",
+        default=REPO_ROOT / "prepared_uploads" / "genomicc_microbiome",
     )
     parser.add_argument(
         "--project-id",

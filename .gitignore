@@ -3,4 +3,8 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.streamlit/secrets.toml
+**/.streamlit/secrets.toml
+.env
+.env.*
+!.env.example
+prepared_uploads/
