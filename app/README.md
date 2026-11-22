@@ -2,40 +2,6 @@
 
 A Streamlit app for exploring processed microbiome, metabolomics, and other linked datasets. Start with the bundled synthetic examples for projects P1–P8, or upload your own processed tables for the current session.
 
-## Install and run locally
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from the repository root. uv manages the Python 3.13 environment and installs dependencies from `uv.lock`.
-
-```bash
-make install
-make run
-```
-
-Open `http://localhost:8501` on the machine running the app.
-
-Use `make check` to run the tests and `make clean` to remove Python and pytest caches.
-
-## Run in a container
-
-Replace `<image-path>` and `<tag>` with the path and tag of your published EMBL GitLab image.
-
-### Docker
-
-```bash
-docker run -it --rm -p 127.0.0.1:8501:8501 \
-  'registry.git.embl.org/<image-path>:<tag>'
-```
-
-To build and run a local Docker image, use `make build` and `make container` from the repository root.
-
-### Apptainer
-
-```bash
-apptainer exec --no-home --no-mount cwd --writable-tmpfs --cwd /app \
-  'docker://registry.git.embl.org/<image-path>:<tag>' \
-  /app/.venv/bin/python -m streamlit run /app/app.py --server.headless=true --server.address=127.0.0.1 --server.port=8501
-```
-
 ## Explore data
 
 | Page | What you can do |
@@ -73,4 +39,5 @@ Keep real research data and prepared uploads outside the Git repository. Before 
 | [`src/`](src/README.md) | Data handling, analysis, visualization, and export code. |
 | `file_storage/` | Bundled synthetic datasets. Each dataset's YAML file maps table roles to its files. |
 | `data/example/` and `metadata/` | Example uploads and the project catalogue. |
+| `requirements.txt` | Python dependencies. |
 | [`tests/`](tests/README.md) | Automated tests. |
