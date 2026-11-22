@@ -1,17 +1,11 @@
 # Automated tests
 
-These checks cover analysis functions, visualization, dataset discovery, uploads, export, and shared UI helpers. Pytest collects `test_*.py` modules from this folder.
+The tests cover data loading, upload and session cleanup, analysis, visualization, and downloads.
 
-Run the suite from the repository root.
+Run all tests from the repository root.
 
 ```bash
 python -m pytest -q
 ```
 
-Run a single area by naming its test file.
-
-```bash
-python -m pytest -q tests/test_prepare_genomicc_microbiome_upload.py
-```
-
-This README is documentation only.
+To run only the upload workflow tests, use `python -m pytest -q tests/test_upload_workflow.py`.

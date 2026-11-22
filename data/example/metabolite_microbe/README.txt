@@ -1,19 +1,21 @@
-This folder contains the input files:
-* microbe_metabolite_long_example.xlsx
-* microbe_metabolite_wide_example.xlsx
-* strain_metadata_example.xlsx
+Metabolite-Microbe Explorer examples
 
+These synthetic workbooks contain 10 metabolites measured across 20 strains,
+with two replicates per strain.
 
-These files can be used as inputs for the genomiCC app ‘Microbe-Metabolite Explorer’ page. The above files are only example files generated with the idea that it represents a simple controlled experiment to test the Microbe-Metabolite Explorer workflow.
+* microbe_metabolite_long_example.xlsx has one measurement per row.
+* microbe_metabolite_wide_example.xlsx has the same measurements in columns.
+* strain_metadata_example.xlsx adds optional strain metadata.
 
-* 20 microbial strains/species
-* 10 metabolites
-* 2 replicates per strain
-* Measurements represent metabolite intensities measured for each strain
-* The same measurement data are provided in both long and wide formats to test that both upload routes produce the same canonical dataset.
-* A separate strain metadata table is included to test metadata connection and visualization.
-* The values contain variation between strains and small replicate-level differences, allowing the heatmap, strain/metabolite profiles, clustering, and Replicate QC (CV/SD) features to be tested.
+In Upload & Explore, open + Add data type and select Microbe-metabolite
+experiment. Upload either measurement workbook. Map Index to strain,
+index_column to connection ID, and Rep to replicate.
 
-It is a synthetic demonstration dataset, so the values should not be interpreted as real biological measurements or known strain-metabolite relationships.
+For the long workbook, map name_clean to metabolite and
+Concentration_calculated_uM to the measurement value. For the wide workbook,
+select the last 10 columns as metabolite measurements. If you upload the
+strain metadata workbook, select index_column as its identifier as well.
 
-This folder also contains the results of the heatmap (in the Microbe-Metabolite Explorer’ page)  generated with 3 different input formats of the metabolites. For all 3 methods, clustering was performed on both species and metabolite level.
+Once validation succeeds, open Metabolite-Microbe Explorer. The three CSVs
+in this folder are example exports from the Raw, Log-transformed, and
+Metabolite-wise scaled heatmap views.
