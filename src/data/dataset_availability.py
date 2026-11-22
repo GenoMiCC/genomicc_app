@@ -6,9 +6,9 @@ from typing import Any
 
 import pandas as pd
 
-from src.data.discovery import dataset_file, discover_datasets
+from src.data.discovery import discover_datasets
 from src.data.roles import role_label
-from src.data.table_schema import read_dataset_table
+from src.data.table_schema import read_dataset_role
 
 
 ANALYSIS_READY_ROLES = {
@@ -73,15 +73,12 @@ def dataset_availability_rows(
     roles = [role for role in omics if role in files and role in ANALYSIS_READY_ROLES]
 
     for role in roles:
-        path = dataset_file(dataset, role)
-        if not path or not path.exists():
-            continue
         try:
-            table = read_dataset_table(path)
+            table = read_dataset_role(dataset, role)
         except Exception:
             continue
 
-        if table.empty:
+        if table is None or table.empty:
             continue
 
         if selected_sample_ids is not None and "sample_id" in table:

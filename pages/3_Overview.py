@@ -3,13 +3,9 @@ import streamlit as st
 from src.components.cards import metric_row
 from src.components.dataset_selector import compatible_dataset_records
 from src.components.metadata_filters import apply_metadata_filters
-from src.data.dataset_availability import (
-    dataset_availability_rows,
-    read_dataset_table,
-)
-from src.data.discovery import dataset_file
+from src.data.dataset_availability import dataset_availability_rows
 from src.data.discovery import discover_datasets
-from src.data.loaders import load_table
+from src.data.loaders import load_dataset_role, load_table
 from src.data.metadata_semantics import (
     PATIENT_ID_ALIASES,
     SAMPLE_ID_ALIASES,
@@ -76,25 +72,28 @@ CLINICAL_PRIORITY_HINTS = (
 
 
 def _load_dataset_role(dataset: dict | None, role: str) -> pd.DataFrame:
-    path = dataset_file(dataset, role) if dataset is not None else None
-    if path is None or not path.exists():
-        return pd.DataFrame()
-    return read_dataset_table(path)
+    return load_dataset_role(dataset, role) if dataset is not None else pd.DataFrame()
 
 
 def _overview_dataset_selector() -> dict | None:
     catalogue = discover_datasets()
     repository_records = catalogue.to_dict("records") if not catalogue.empty else []
     temporary_records = st.session_state.get("temporary_datasets", [])
-    candidates = compatible_dataset_records(repository_records, temporary_records, set())
+    candidates = compatible_dataset_records(
+        repository_records, temporary_records, set()
+    )
     if not candidates:
-        st.info("No registered repository or temporary uploaded datasets are available.")
+        st.info(
+            "No registered repository or temporary uploaded datasets are available."
+        )
         return None
 
     options = {record["dataset_id"]: record for record in candidates}
     option_ids = list(options)
     selected_dataset_id = st.session_state.get("selected_dataset_id")
-    index = option_ids.index(selected_dataset_id) if selected_dataset_id in options else 0
+    index = (
+        option_ids.index(selected_dataset_id) if selected_dataset_id in options else 0
+    )
     selected = st.selectbox(
         "Dataset",
         option_ids,
@@ -378,6 +377,7 @@ def _safe_join_fields(
     common_sample = _sample_id_column(base)
     common_entity = _entity_column(base)
     common_date = _date_column(base)
+    # Prefer the most specific key that preserves one row per biological sample.
     candidate_keys = []
     if common_sample and common_sample in source:
         candidate_keys.append([common_sample])
@@ -476,6 +476,7 @@ def _timeline_metadata_for_source(
     aligned_clinical = _align_clinical_keys(sample_metadata, clinical_metadata)
     clinical_fields = _source_field_columns(aligned_clinical)
     if source_choice == "Clinical metadata":
+        # Clinical fields enrich the original sample timeline.
         timeline, skipped = _safe_join_fields(
             _base_longitudinal_samples(sample_metadata),
             aligned_clinical,
@@ -484,7 +485,9 @@ def _timeline_metadata_for_source(
         return timeline, set(clinical_fields) - set(skipped), skipped
 
     timeline = _suffix_sample_fields(sample_metadata)
-    sample_fields = {column for column in timeline.columns if column.endswith("_sample_md")}
+    sample_fields = {
+        column for column in timeline.columns if column.endswith("_sample_md")
+    }
     clinical_joined, skipped = _safe_join_fields(
         timeline,
         aligned_clinical,
@@ -607,7 +610,9 @@ else:
     ]
     color_options = [
         "None",
-        *_rank_fields(categorical_fields, source_priority_fields, patient_categorical_fields),
+        *_rank_fields(
+            categorical_fields, source_priority_fields, patient_categorical_fields
+        ),
     ]
     size_options = ["None", *_rank_fields(numeric_fields, source_priority_fields)]
     display_choice, arrange_choice, color_choice, size_choice = st.columns(4)
@@ -623,7 +628,9 @@ else:
             "Group patients by",
             arrange_options,
             index=0,
-            format_func=lambda value: "None" if value == "None" else display_label(value),
+            format_func=lambda value: (
+                "None" if value == "None" else display_label(value)
+            ),
             key=f"patient_overview_arrange_{metadata_source}",
         )
     with color_choice:
@@ -631,7 +638,9 @@ else:
             "Color by",
             color_options,
             index=0,
-            format_func=lambda value: "None" if value == "None" else display_label(value),
+            format_func=lambda value: (
+                "None" if value == "None" else display_label(value)
+            ),
             key=f"patient_overview_color_{metadata_source}",
         )
     with size_choice:
@@ -639,7 +648,9 @@ else:
             "Size by",
             size_options,
             index=0,
-            format_func=lambda value: "None" if value == "None" else display_label(value),
+            format_func=lambda value: (
+                "None" if value == "None" else display_label(value)
+            ),
             key=f"patient_overview_size_{metadata_source}",
         )
     patient_order, patient_group_labels = _patient_grouping(

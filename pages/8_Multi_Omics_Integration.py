@@ -1,6 +1,7 @@
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+
 from src.analysis.multiomics import feature_associations
 from src.components.filters import global_filters
 from src.components.downloads import download_network, download_results
@@ -17,7 +18,6 @@ from src.data.loaders import (
 from src.data.metadata_semantics import find_patient_id_column, find_treatment_column
 from src.visualization.network_plots import matrix_network, matrix_network_tables
 from src.services.exports import build_analysis_metadata
-
 
 CONTROL_LABELS = {
     "control",
@@ -60,7 +60,7 @@ def _filter_by_optional_value(
 st.title("Multi-Omics Integration")
 dataset = analysis_dataset_selector({"microbiome", "metabolomics"}, "multi_dataset")
 dataset_id = dataset["dataset_id"]
-project_id = dataset["project_id"]
+project_id = dataset.get("project_id")
 if dataset.get("is_temporary"):
     sequencing_role = sequencing_role_selector(dataset, "multi_sequencing_role")
     st.caption(
@@ -68,14 +68,11 @@ if dataset.get("is_temporary"):
         f"{sequencing_role.upper() if sequencing_role == 'wgs' else sequencing_role} "
         "table with metabolomics."
     )
-    meta = load_dataset_role(
-        dataset["dataset_path"], dataset["files"], "sample_metadata"
-    )
-    micro = load_dataset_matrix(
-        dataset["dataset_path"], dataset["files"], sequencing_role
-    )
-    met = load_dataset_matrix(dataset["dataset_path"], dataset["files"], "metabolomics")
+    meta = load_dataset_role(dataset, "sample_metadata")
+    micro = load_dataset_matrix(dataset, sequencing_role)
+    met = load_dataset_matrix(dataset, "metabolomics")
 else:
+    # Repository records still use the P1 compatibility loaders.
     global_filters()
     meta = load_table("samples")
     micro = load_matrix("microbiome")
@@ -130,8 +127,11 @@ with controls[1]:
         entity = "All"
         st.selectbox("Entity", ["No entity metadata available"], disabled=True)
 
-shared_sample_ids = set(ids["sample_id"]) & set(micro["sample_id"].astype(str)) & set(
-    met["sample_id"].astype(str)
+# Restrict associations to samples shared by both omics layers and the cohort.
+shared_sample_ids = (
+    set(ids["sample_id"])
+    & set(micro["sample_id"].astype(str))
+    & set(met["sample_id"].astype(str))
 )
 if not shared_sample_ids:
     st.info("No samples are shared across the selected metadata and omics tables.")
@@ -159,16 +159,10 @@ st.plotly_chart(heat, use_container_width=True)
 col1, col2 = st.columns(2)
 
 with col1:
-    rho = st.slider(
-        "Minimum |correlation|",
-        0.1, 0.95, 0.6, 0.05
-    )
+    rho = st.slider("Minimum |correlation|", 0.1, 0.95, 0.6, 0.05)
 
 with col2:
-    fdr = st.slider(
-        "Maximum FDR",
-        0.01, 0.5, 0.1, 0.01
-    )
+    fdr = st.slider("Maximum FDR", 0.01, 0.5, 0.1, 0.01)
 
 selected = associations[
     (associations.correlation.abs() >= rho) & (associations.fdr <= fdr)

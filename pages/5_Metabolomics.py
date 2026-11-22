@@ -11,15 +11,23 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 from scipy.cluster.hierarchy import leaves_list, linkage
-from scipy.stats import f_oneway, kruskal, mannwhitneyu, rankdata, ttest_ind, ttest_rel, wilcoxon
+from scipy.stats import (
+    f_oneway,
+    kruskal,
+    mannwhitneyu,
+    rankdata,
+    ttest_ind,
+    ttest_rel,
+    wilcoxon,
+)
 from statsmodels.stats.multicomp import pairwise_tukeyhsd
 from statsmodels.stats.multitest import multipletests
 
 from src.analysis.ordination import pcoa_with_distance
 from src.components.dataset_selector import analysis_dataset_selector
-from src.components.downloads import download_results
+from src.components.downloads import download_button, download_results
 from src.components.metadata_filters import apply_metadata_filters
-from src.data.loaders import load_dataset_matrix, load_dataset_role, load_matrix, load_table
+from src.data.loaders import load_dataset_matrix, load_dataset_role
 from src.data.metadata_semantics import display_label as _display_label
 from src.services.exports import (
     build_analysis_metadata,
@@ -61,14 +69,13 @@ def _sample_id_column(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def _load_metadata(dataset: dict) -> pd.DataFrame:
+    metadata = load_dataset_role(dataset, "sample_metadata")
+    if metadata.empty or "sample_id" not in metadata:
+        return pd.DataFrame(columns=["sample_id"])
+
     if dataset.get("is_temporary"):
-        metadata = load_dataset_role(
-            dataset["dataset_path"], dataset["files"], "sample_metadata"
-        )
-        clinical = load_dataset_role(
-            dataset["dataset_path"], dataset["files"], "clinical_metadata"
-        )
-        if not clinical.empty and "sample_id" in clinical and "sample_id" in metadata:
+        clinical = load_dataset_role(dataset, "clinical_metadata")
+        if not clinical.empty and "sample_id" in clinical:
             extra = [
                 column
                 for column in clinical.columns
@@ -77,10 +84,6 @@ def _load_metadata(dataset: dict) -> pd.DataFrame:
             metadata = metadata.merge(
                 clinical[extra].drop_duplicates("sample_id"), on="sample_id", how="left"
             )
-    else:
-        metadata = load_table("samples")
-    if metadata.empty or "sample_id" not in metadata:
-        return pd.DataFrame(columns=["sample_id"])
     if "treatment" in metadata.columns and "treatment_id" not in metadata.columns:
         metadata = metadata.rename(columns={"treatment": "treatment_id"})
     return _sample_id_column(metadata)
@@ -100,19 +103,8 @@ def _selected_metadata(dataset: dict, metadata: pd.DataFrame) -> pd.DataFrame:
     return metadata.copy()
 
 
-def _load_metabolomics(dataset: dict) -> pd.DataFrame:
-    if dataset.get("dataset_path") and dataset.get("files"):
-        return load_dataset_matrix(dataset["dataset_path"], dataset["files"], "metabolomics")
-    return load_matrix("metabolomics")
-
-
 def _load_annotations(dataset: dict) -> pd.DataFrame:
-    if dataset.get("dataset_path") and dataset.get("files"):
-        annotations = load_dataset_role(
-            dataset["dataset_path"], dataset["files"], "metabolite_annotations"
-        )
-    else:
-        annotations = load_table("metabolites")
+    annotations = load_dataset_role(dataset, "metabolite_annotations")
     if annotations.empty:
         return pd.DataFrame(columns=["feature_id"])
     return annotations.rename(
@@ -194,7 +186,9 @@ def _plot_metadata_options(fields: list[str]) -> list[str]:
 
 
 def _metadata_value(choice: str | None, metadata: pd.DataFrame) -> str | None:
-    return choice if choice and choice != "None" and choice in metadata.columns else None
+    return (
+        choice if choice and choice != "None" and choice in metadata.columns else None
+    )
 
 
 def _missing_percent(data: pd.DataFrame) -> float:
@@ -240,7 +234,9 @@ def _normalize(data: pd.DataFrame, method: str) -> pd.DataFrame:
         target = float(totals.median()) if totals.notna().any() else 1.0
         return result.div(totals, axis=0).mul(target)
     if method == "Median normalization":
-        medians = result.replace(0, np.nan).median(axis=1, skipna=True).replace(0, np.nan)
+        medians = (
+            result.replace(0, np.nan).median(axis=1, skipna=True).replace(0, np.nan)
+        )
         target = float(medians.median()) if medians.notna().any() else 1.0
         return result.div(medians, axis=0).mul(target)
     return result
@@ -270,12 +266,15 @@ def _scale_for_pca(data: pd.DataFrame, scaling: str) -> pd.DataFrame:
     if scaling == "Autoscaled / unit variance":
         result = result.div(result.std(axis=0, ddof=1).replace(0, np.nan), axis=1)
     if scaling == "Pareto":
-        result = result.div(np.sqrt(result.std(axis=0, ddof=1).replace(0, np.nan)), axis=1)
+        result = result.div(
+            np.sqrt(result.std(axis=0, ddof=1).replace(0, np.nan)), axis=1
+        )
     return result.replace([np.inf, -np.inf], np.nan).dropna(axis=1, how="any")
 
 
-@st.cache_data(show_spinner=False)
-def _cached_pca(data: pd.DataFrame, scaling: str, n_components: int) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
+def _calculate_pca(
+    data: pd.DataFrame, scaling: str, n_components: int
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
     x = _scale_for_pca(data, scaling)
     if x.shape[0] < 2 or x.shape[1] < 2:
         raise ValueError("PCA requires at least two samples and two complete features.")
@@ -289,7 +288,9 @@ def _cached_pca(data: pd.DataFrame, scaling: str, n_components: int) -> tuple[pd
     )
     scores.insert(0, "sample_id", x.index.to_numpy())
     scores = _sample_id_column(scores)
-    loadings = pd.DataFrame(vt[:n_components, :].T, index=x.columns, columns=component_names)
+    loadings = pd.DataFrame(
+        vt[:n_components, :].T, index=x.columns, columns=component_names
+    )
     loadings.index.name = "feature_id"
     loadings = loadings.reset_index()
     variance = (s**2) / max(x.shape[0] - 1, 1)
@@ -305,11 +306,6 @@ def _cached_pca(data: pd.DataFrame, scaling: str, n_components: int) -> tuple[pd
     return scores, loadings, explained, component_names
 
 
-@st.cache_data(show_spinner=False)
-def _cached_pcoa(long: pd.DataFrame, metric: str, n_components: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-    return pcoa_with_distance(long, metric=metric, transform=None, n_components=n_components)
-
-
 def _ordination_plot_data(
     scores: pd.DataFrame, metadata: pd.DataFrame, color_field: str | None
 ) -> tuple[pd.DataFrame, int]:
@@ -322,14 +318,24 @@ def _ordination_plot_data(
     return plot_data.reset_index(drop=True), total
 
 
-def _permanova(distance: pd.DataFrame, metadata: pd.DataFrame, factor: str, permutations: int, seed: int = 77) -> pd.DataFrame:
+def _permanova(
+    distance: pd.DataFrame,
+    metadata: pd.DataFrame,
+    factor: str,
+    permutations: int,
+    seed: int = 77,
+) -> pd.DataFrame:
     metadata = _sample_id_column(metadata).copy()
     metadata["sample_id"] = metadata["sample_id"].astype(str)
     distance = distance.copy()
     distance.index = distance.index.astype(str)
     distance.columns = distance.columns.astype(str)
     joined = metadata[["sample_id", factor]].dropna()
-    ids = [sample for sample in distance.index.astype(str) if sample in set(joined.sample_id.astype(str))]
+    ids = [
+        sample
+        for sample in distance.index.astype(str)
+        if sample in set(joined.sample_id.astype(str))
+    ]
     joined = joined.set_index("sample_id").loc[ids]
     groups = joined[factor].astype(str).to_numpy()
     unique = np.unique(groups)
@@ -350,11 +356,15 @@ def _permanova(distance: pd.DataFrame, metadata: pd.DataFrame, factor: str, perm
         df_within = n - len(np.unique(labels))
         if df_between <= 0 or df_within <= 0 or ss_within <= 0:
             return np.nan, np.nan
-        return (ss_between / df_between) / (ss_within / df_within), ss_between / ss_total if ss_total else np.nan
+        return (ss_between / df_between) / (ss_within / df_within), (
+            ss_between / ss_total if ss_total else np.nan
+        )
 
     observed_f, r2 = pseudo_f(groups)
     rng = np.random.default_rng(seed)
-    permuted = np.array([pseudo_f(rng.permutation(groups))[0] for _ in range(permutations)])
+    permuted = np.array(
+        [pseudo_f(rng.permutation(groups))[0] for _ in range(permutations)]
+    )
     p_value = (np.sum(permuted >= observed_f) + 1) / (permutations + 1)
     return pd.DataFrame(
         {
@@ -371,10 +381,14 @@ def _permanova(distance: pd.DataFrame, metadata: pd.DataFrame, factor: str, perm
 
 def _p_adjust(values: pd.Series, method_label: str) -> np.ndarray:
     method = "fdr_by" if method_label == "Benjamini-Yekutieli" else "fdr_bh"
-    return multipletests(np.nan_to_num(values.to_numpy(dtype=float), nan=1.0), method=method)[1]
+    return multipletests(
+        np.nan_to_num(values.to_numpy(dtype=float), nan=1.0), method=method
+    )[1]
 
 
-def _local_transform(data: pd.DataFrame, method: str) -> tuple[pd.DataFrame, str | None]:
+def _local_transform(
+    data: pd.DataFrame, method: str
+) -> tuple[pd.DataFrame, str | None]:
     return _transform(data, method)
 
 
@@ -394,13 +408,17 @@ def _two_group_differential(
     rows = []
     paired = method in {"Paired t-test", "Wilcoxon signed-rank"} and pair_field
     for feature in x.columns:
-        values = pd.DataFrame({"sample_id": x.index, "value": x[feature].to_numpy()}).merge(
+        values = pd.DataFrame(
+            {"sample_id": x.index, "value": x[feature].to_numpy()}
+        ).merge(
             meta[["sample_id", group_field] + ([pair_field] if pair_field else [])],
             on="sample_id",
             how="left",
         )
         if paired:
-            pivot = values.pivot_table(index=pair_field, columns=group_field, values="value", aggfunc="mean")
+            pivot = values.pivot_table(
+                index=pair_field, columns=group_field, values="value", aggfunc="mean"
+            )
             if group1 not in pivot or group2 not in pivot:
                 p_value = np.nan
             else:
@@ -408,7 +426,9 @@ def _two_group_differential(
                 if len(pair_values) < 2:
                     p_value = np.nan
                 elif method == "Paired t-test":
-                    _, p_value = ttest_rel(pair_values[group1], pair_values[group2], nan_policy="omit")
+                    _, p_value = ttest_rel(
+                        pair_values[group1], pair_values[group2], nan_policy="omit"
+                    )
                 else:
                     try:
                         _, p_value = wilcoxon(pair_values[group1], pair_values[group2])
@@ -427,7 +447,11 @@ def _two_group_differential(
                 _, p_value = ttest_ind(a, b, equal_var=False, nan_policy="omit")
         mean1 = float(a.mean()) if len(a) else np.nan
         mean2 = float(b.mean()) if len(b) else np.nan
-        log2fc = np.log2((mean2 + 1e-12) / (mean1 + 1e-12)) if mean1 > 0 and mean2 > 0 else np.nan
+        log2fc = (
+            np.log2((mean2 + 1e-12) / (mean1 + 1e-12))
+            if mean1 > 0 and mean2 > 0
+            else np.nan
+        )
         rows.append(
             {
                 "feature_id": feature,
@@ -444,7 +468,9 @@ def _two_group_differential(
     return result.sort_values("adjusted_p_value")
 
 
-def _dunn_posthoc(values: pd.DataFrame, group_field: str, value_column: str, correction: str) -> pd.DataFrame:
+def _dunn_posthoc(
+    values: pd.DataFrame, group_field: str, value_column: str, correction: str
+) -> pd.DataFrame:
     clean = values[[group_field, value_column]].dropna().copy()
     if clean[group_field].nunique() < 2:
         return pd.DataFrame()
@@ -456,7 +482,9 @@ def _dunn_posthoc(values: pd.DataFrame, group_field: str, value_column: str, cor
     for left, right in combinations(sorted(clean[group_field].astype(str).unique()), 2):
         a = grouped.get_group(left)
         b = grouped.get_group(right)
-        z = (a["_rank"].mean() - b["_rank"].mean()) / np.sqrt(rank_var * (1 / len(a) + 1 / len(b)))
+        z = (a["_rank"].mean() - b["_rank"].mean()) / np.sqrt(
+            rank_var * (1 / len(a) + 1 / len(b))
+        )
         p_value = float(2 * (1 - 0.5 * (1 + math.erf(abs(z) / np.sqrt(2)))))
         rows.append({"group_1": left, "group_2": right, "z": z, "p_value": p_value})
     out = pd.DataFrame(rows)
@@ -478,9 +506,9 @@ def _multi_group_differential(
     rows = []
     posthoc_rows = []
     for feature in x.columns:
-        values = pd.DataFrame({"sample_id": x.index, "value": x[feature].to_numpy()}).merge(
-            meta[["sample_id", group_field]], on="sample_id", how="left"
-        )
+        values = pd.DataFrame(
+            {"sample_id": x.index, "value": x[feature].to_numpy()}
+        ).merge(meta[["sample_id", group_field]], on="sample_id", how="left")
         arrays = [
             values.loc[values[group_field].astype(str) == group, "value"].dropna()
             for group in groups
@@ -503,7 +531,15 @@ def _multi_group_differential(
                     )
                     posthoc = pd.DataFrame(
                         tukey.summary().data[1:],
-                        columns=["group_1", "group_2", "mean_diff", "p_value", "lower", "upper", "reject"],
+                        columns=[
+                            "group_1",
+                            "group_2",
+                            "mean_diff",
+                            "p_value",
+                            "lower",
+                            "upper",
+                            "reject",
+                        ],
                     )
                 else:
                     posthoc = _dunn_posthoc(values, group_field, "value", correction)
@@ -513,18 +549,28 @@ def _multi_group_differential(
                 pass
     result = pd.DataFrame(rows)
     result["adjusted_p_value"] = _p_adjust(result["p_value"], correction)
-    posthoc_result = pd.concat(posthoc_rows, ignore_index=True) if posthoc_rows else pd.DataFrame()
+    posthoc_result = (
+        pd.concat(posthoc_rows, ignore_index=True) if posthoc_rows else pd.DataFrame()
+    )
     return result.sort_values("adjusted_p_value"), posthoc_result
 
 
 def _merge_annotations(result: pd.DataFrame, annotations: pd.DataFrame) -> pd.DataFrame:
     if annotations.empty or "feature_id" not in annotations:
         return result
-    keep = [column for column in annotations.columns if column == "feature_id" or annotations[column].notna().any()]
-    return result.merge(annotations[keep].drop_duplicates("feature_id"), on="feature_id", how="left")
+    keep = [
+        column
+        for column in annotations.columns
+        if column == "feature_id" or annotations[column].notna().any()
+    ]
+    return result.merge(
+        annotations[keep].drop_duplicates("feature_id"), on="feature_id", how="left"
+    )
 
 
-def _volcano(result: pd.DataFrame, fdr_threshold: float, fc_threshold: float, label_count: int) -> go.Figure:
+def _volcano(
+    result: pd.DataFrame, fdr_threshold: float, fc_threshold: float, label_count: int
+) -> go.Figure:
     data = result.copy()
     data["minus_log10_fdr"] = -np.log10(data["adjusted_p_value"].clip(lower=1e-300))
     data["significant"] = (data["adjusted_p_value"] <= fdr_threshold) & (
@@ -550,17 +596,23 @@ def _volcano(result: pd.DataFrame, fdr_threshold: float, fc_threshold: float, la
         fig.add_vline(x=fc_threshold, line_dash="dot", line_color="#7f8c8d")
         fig.add_vline(x=-fc_threshold, line_dash="dot", line_color="#7f8c8d")
     fig.update_traces(textposition="top center")
-    fig.update_layout(xaxis_title="log2 fold change", yaxis_title="-log10 adjusted p-value")
+    fig.update_layout(
+        xaxis_title="log2 fold change", yaxis_title="-log10 adjusted p-value"
+    )
     return fig
 
 
-def _feature_distribution_plot(data: pd.DataFrame, group_field: str, style: str, title: str) -> go.Figure:
+def _feature_distribution_plot(
+    data: pd.DataFrame, group_field: str, style: str, title: str
+) -> go.Figure:
     plot_data = data.dropna(subset=["value", group_field]).copy()
     if style == "Violin + points":
         figure = go.Figure()
         palette = px.colors.qualitative.Set2
         group_names = []
-        for index, (group_name, group_data) in enumerate(plot_data.groupby(group_field, sort=False)):
+        for index, (group_name, group_data) in enumerate(
+            plot_data.groupby(group_field, sort=False)
+        ):
             color = palette[index % len(palette)]
             group_names.append(str(group_name))
             figure.add_trace(
@@ -583,14 +635,22 @@ def _feature_distribution_plot(data: pd.DataFrame, group_field: str, style: str,
                     y=group_data["value"],
                     mode="markers",
                     name=f"{group_name} samples",
-                    marker={"color": color, "size": 7, "line": {"color": "white", "width": 0.7}},
+                    marker={
+                        "color": color,
+                        "size": 7,
+                        "line": {"color": "white", "width": 0.7},
+                    },
                     customdata=group_data[["sample_id"]],
                     hovertemplate=f"{_display_label(group_field)}: {group_name}<br>value: %{{y:.3g}}<br>sample_id: %{{customdata[0]}}<extra></extra>",
                     showlegend=False,
                 )
             )
         figure.update_layout(
-            xaxis={"tickmode": "array", "tickvals": list(range(len(group_names))), "ticktext": group_names},
+            xaxis={
+                "tickmode": "array",
+                "tickvals": list(range(len(group_names))),
+                "ticktext": group_names,
+            },
             xaxis_title=_display_label(group_field),
             yaxis_title="Value",
             title=title,
@@ -598,7 +658,9 @@ def _feature_distribution_plot(data: pd.DataFrame, group_field: str, style: str,
         return figure
     figure = go.Figure()
     palette = px.colors.qualitative.Set2
-    for index, (group_name, group_data) in enumerate(plot_data.groupby(group_field, sort=False)):
+    for index, (group_name, group_data) in enumerate(
+        plot_data.groupby(group_field, sort=False)
+    ):
         color = palette[index % len(palette)]
         figure.add_trace(
             go.Box(
@@ -614,7 +676,9 @@ def _feature_distribution_plot(data: pd.DataFrame, group_field: str, style: str,
                 hovertemplate=f"{_display_label(group_field)}: %{{x}}<br>value: %{{y:.3g}}<br>sample_id: %{{customdata[0]}}<extra></extra>",
             )
         )
-    figure.update_layout(title=title, xaxis_title=_display_label(group_field), yaxis_title="Value")
+    figure.update_layout(
+        title=title, xaxis_title=_display_label(group_field), yaxis_title="Value"
+    )
     return figure
 
 
@@ -625,7 +689,15 @@ def _feature_labels(features: list[str], annotations: pd.DataFrame) -> dict[str,
     ann = annotations.drop_duplicates("feature_id").set_index("feature_id")
     name_columns = [
         column
-        for column in ["metabolite_name", "feature_name", "name", "hmdb_id", "kegg_id", "mz", "rt"]
+        for column in [
+            "metabolite_name",
+            "feature_name",
+            "name",
+            "hmdb_id",
+            "kegg_id",
+            "mz",
+            "rt",
+        ]
         if column in ann.columns
     ]
     for feature in features:
@@ -654,7 +726,13 @@ dataset = analysis_dataset_selector({"metabolomics"}, "met_dataset")
 dataset_id = dataset["dataset_id"]
 project_id = dataset.get("project_id", "")
 metadata = _load_metadata(dataset)
-metabolomics = _load_metabolomics(dataset)
+if metadata.empty:
+    st.warning(
+        "The selected dataset needs a sample metadata table with a sample_id column."
+    )
+    st.stop()
+
+metabolomics = load_dataset_matrix(dataset, "metabolomics")
 annotations = _load_annotations(dataset)
 
 if metabolomics.empty:
@@ -667,7 +745,9 @@ base_metadata = _sample_id_column(base_metadata)
 base_metadata["sample_id"] = base_metadata["sample_id"].astype(str)
 metabolomics["sample_id"] = metabolomics["sample_id"].astype(str)
 metadata_sample_ids = set(base_metadata.sample_id.astype(str))
-metabolomics = metabolomics[metabolomics.sample_id.astype(str).isin(metadata_sample_ids)]
+metabolomics = metabolomics[
+    metabolomics.sample_id.astype(str).isin(metadata_sample_ids)
+]
 
 if metabolomics.empty:
     st.warning("No metabolomics samples match the active dataset cohort.")
@@ -715,9 +795,20 @@ if section == "Overview":
     metrics[0].metric("Selected samples", f"{selected_samples:,}")
     metrics[1].metric("Total samples", f"{total_samples:,}")
     metrics[2].metric("Metabolite features", f"{feature_count:,}")
-    metrics[3].metric("Excluded by filters", f"{max(total_samples - selected_samples, 0):,}")
+    metrics[3].metric(
+        "Excluded by filters", f"{max(total_samples - selected_samples, 0):,}"
+    )
     if active_filters:
-        st.dataframe(pd.DataFrame({"filter": active_filters.keys(), "selection": map(str, active_filters.values())}), hide_index=True, use_container_width=True)
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "filter": active_filters.keys(),
+                    "selection": map(str, active_filters.values()),
+                }
+            ),
+            hide_index=True,
+            use_container_width=True,
+        )
     else:
         st.caption("No metadata filters are currently applied.")
 
@@ -726,11 +817,17 @@ with st.sidebar:
     st.markdown("**Metabolomics workflow state**")
 
 
+# Keep intermediate matrices and settings available for analyses and downloads.
 preprocessing_settings: dict[str, object] = {"filters": active_filters}
 stages: dict[str, pd.DataFrame] = {"raw": raw_matrix.copy()}
 available_stage_keys: list[str] = ["raw"]
 stage_notes: list[dict[str, object]] = [
-    {"stage": STAGE_LABELS["raw"], "samples": raw_matrix.shape[0], "features": raw_matrix.shape[1], "missing_percent": _missing_percent(raw_matrix)}
+    {
+        "stage": STAGE_LABELS["raw"],
+        "samples": raw_matrix.shape[0],
+        "features": raw_matrix.shape[1],
+        "missing_percent": _missing_percent(raw_matrix),
+    }
 ]
 
 categorical_fields = _categorical_fields(cohort_metadata)
@@ -740,12 +837,22 @@ blank_filtered = raw_matrix.copy()
 blank_filter_performed = False
 if categorical_fields:
     if section == "Preprocessing":
-        blank_enabled = st.checkbox("Remove blank-enriched features", key="met_blank_enabled")
+        blank_enabled = st.checkbox(
+            "Remove blank-enriched features", key="met_blank_enabled"
+        )
     else:
         blank_enabled = bool(st.session_state.get("met_blank_enabled", False))
     if blank_enabled:
         saved_blank_field = st.session_state.get("met_blank_field")
-        default_blank_field = saved_blank_field if saved_blank_field in categorical_fields else ("sample_type" if "sample_type" in categorical_fields else categorical_fields[0])
+        default_blank_field = (
+            saved_blank_field
+            if saved_blank_field in categorical_fields
+            else (
+                "sample_type"
+                if "sample_type" in categorical_fields
+                else categorical_fields[0]
+            )
+        )
         if section == "Preprocessing":
             blank_cols = st.columns(4)
             blank_field = blank_cols[0].selectbox(
@@ -756,9 +863,15 @@ if categorical_fields:
             )
         else:
             blank_field = default_blank_field
-        blank_values = sorted(cohort_metadata[blank_field].dropna().astype(str).unique())
+        blank_values = sorted(
+            cohort_metadata[blank_field].dropna().astype(str).unique()
+        )
         saved_blank_category = st.session_state.get("met_blank_category")
-        default_blank_category = saved_blank_category if saved_blank_category in blank_values else blank_values[0]
+        default_blank_category = (
+            saved_blank_category
+            if saved_blank_category in blank_values
+            else blank_values[0]
+        )
         if section == "Preprocessing":
             blank_category = blank_cols[1].selectbox(
                 "Blank category",
@@ -770,7 +883,11 @@ if categorical_fields:
             blank_category = default_blank_category
         bio_defaults = [value for value in blank_values if value != blank_category]
         saved_bio = st.session_state.get("met_bio_categories", bio_defaults)
-        biological_categories = [value for value in saved_bio if value in blank_values and value != blank_category] or bio_defaults
+        biological_categories = [
+            value
+            for value in saved_bio
+            if value in blank_values and value != blank_category
+        ] or bio_defaults
         if section == "Preprocessing":
             biological_categories = blank_cols[2].multiselect(
                 "Biological sample categories",
@@ -787,13 +904,26 @@ if categorical_fields:
             )
         else:
             threshold = float(st.session_state.get("met_blank_threshold", 0.2))
-        blank_ids = cohort_metadata.loc[cohort_metadata[blank_field].astype(str) == blank_category, "sample_id"].astype(str)
-        bio_ids = cohort_metadata.loc[cohort_metadata[blank_field].astype(str).isin(biological_categories), "sample_id"].astype(str)
+        blank_ids = cohort_metadata.loc[
+            cohort_metadata[blank_field].astype(str) == blank_category, "sample_id"
+        ].astype(str)
+        bio_ids = cohort_metadata.loc[
+            cohort_metadata[blank_field].astype(str).isin(biological_categories),
+            "sample_id",
+        ].astype(str)
         if len(blank_ids) and len(bio_ids):
-            blank_mean = raw_matrix.loc[raw_matrix.index.astype(str).isin(blank_ids)].mean(axis=0, skipna=True)
-            bio_mean = raw_matrix.loc[raw_matrix.index.astype(str).isin(bio_ids)].mean(axis=0, skipna=True)
-            keep = (blank_mean.fillna(0) < (bio_mean.fillna(0) * threshold)) | (bio_mean.fillna(0) == 0)
-            blank_filtered = raw_matrix.loc[raw_matrix.index.astype(str).isin(bio_ids), keep]
+            blank_mean = raw_matrix.loc[
+                raw_matrix.index.astype(str).isin(blank_ids)
+            ].mean(axis=0, skipna=True)
+            bio_mean = raw_matrix.loc[raw_matrix.index.astype(str).isin(bio_ids)].mean(
+                axis=0, skipna=True
+            )
+            keep = (blank_mean.fillna(0) < (bio_mean.fillna(0) * threshold)) | (
+                bio_mean.fillna(0) == 0
+            )
+            blank_filtered = raw_matrix.loc[
+                raw_matrix.index.astype(str).isin(bio_ids), keep
+            ]
             blank_filter_performed = True
             preprocessing_settings["blank_filtering"] = {
                 "enabled": True,
@@ -811,7 +941,14 @@ else:
 stages["blank_filtered"] = blank_filtered.copy()
 if blank_filter_performed:
     available_stage_keys.append("blank_filtered")
-    stage_notes.append({"stage": STAGE_LABELS["blank_filtered"], "samples": blank_filtered.shape[0], "features": blank_filtered.shape[1], "missing_percent": _missing_percent(blank_filtered)})
+    stage_notes.append(
+        {
+            "stage": STAGE_LABELS["blank_filtered"],
+            "samples": blank_filtered.shape[0],
+            "features": blank_filtered.shape[1],
+            "missing_percent": _missing_percent(blank_filtered),
+        }
+    )
 
 if section == "Preprocessing":
     feature_filtering_enabled = st.checkbox(
@@ -830,13 +967,21 @@ if section == "Preprocessing":
         help="Minimum proportion of selected samples in which a feature must be present to be retained.",
         disabled=not feature_filtering_enabled,
     )
-    remove_zero_variance = filter_cols[1].selectbox(
-        "Remove zero-variance features",
-        ["Yes", "No"],
-        index=0 if st.session_state.get("met_remove_zero_variance_choice", "No") == "Yes" else 1,
-        key="met_remove_zero_variance_choice",
-        disabled=not feature_filtering_enabled,
-    ) == "Yes"
+    remove_zero_variance = (
+        filter_cols[1].selectbox(
+            "Remove zero-variance features",
+            ["Yes", "No"],
+            index=(
+                0
+                if st.session_state.get("met_remove_zero_variance_choice", "No")
+                == "Yes"
+                else 1
+            ),
+            key="met_remove_zero_variance_choice",
+            disabled=not feature_filtering_enabled,
+        )
+        == "Yes"
+    )
     min_variance = filter_cols[2].number_input(
         "Minimum variance threshold",
         min_value=0.0,
@@ -847,9 +992,13 @@ if section == "Preprocessing":
     )
     use_min_variance = min_variance > 0
 else:
-    feature_filtering_enabled = bool(st.session_state.get("met_feature_filtering_enabled", True))
+    feature_filtering_enabled = bool(
+        st.session_state.get("met_feature_filtering_enabled", True)
+    )
     prevalence = float(st.session_state.get("met_prevalence", 0.2))
-    remove_zero_variance = st.session_state.get("met_remove_zero_variance_choice", "No") == "Yes"
+    remove_zero_variance = (
+        st.session_state.get("met_remove_zero_variance_choice", "No") == "Yes"
+    )
     min_variance = float(st.session_state.get("met_min_variance", 0.0))
     use_min_variance = min_variance > 0
 if feature_filtering_enabled:
@@ -875,7 +1024,14 @@ preprocessing_settings["feature_filtering"] = {
 stages["feature_filtered"] = feature_filtered.copy()
 if feature_filter_performed:
     available_stage_keys.append("feature_filtered")
-    stage_notes.append({"stage": STAGE_LABELS["feature_filtered"], "samples": feature_filtered.shape[0], "features": feature_filtered.shape[1], "missing_percent": _missing_percent(feature_filtered)})
+    stage_notes.append(
+        {
+            "stage": STAGE_LABELS["feature_filtered"],
+            "samples": feature_filtered.shape[0],
+            "features": feature_filtered.shape[1],
+            "missing_percent": _missing_percent(feature_filtered),
+        }
+    )
 
 if section == "Preprocessing":
     processing_cols = st.columns(3)
@@ -897,7 +1053,14 @@ preprocessing_settings["missing_value_handling"] = {
 stages["imputed"] = imputed.copy()
 if missing_method != "None":
     available_stage_keys.append("imputed")
-    stage_notes.append({"stage": STAGE_LABELS["imputed"], "samples": imputed.shape[0], "features": imputed.shape[1], "missing_percent": missing_after})
+    stage_notes.append(
+        {
+            "stage": STAGE_LABELS["imputed"],
+            "samples": imputed.shape[0],
+            "features": imputed.shape[1],
+            "missing_percent": missing_after,
+        }
+    )
 
 if section == "Preprocessing":
     normalization_method = processing_cols[1].selectbox(
@@ -912,7 +1075,14 @@ preprocessing_settings["normalization"] = normalization_method
 stages["normalized"] = normalized.copy()
 if normalization_method != "None":
     available_stage_keys.append("normalized")
-    stage_notes.append({"stage": STAGE_LABELS["normalized"], "samples": normalized.shape[0], "features": normalized.shape[1], "missing_percent": _missing_percent(normalized)})
+    stage_notes.append(
+        {
+            "stage": STAGE_LABELS["normalized"],
+            "samples": normalized.shape[0],
+            "features": normalized.shape[1],
+            "missing_percent": _missing_percent(normalized),
+        }
+    )
 
 if section == "Preprocessing":
     transformation_method = processing_cols[2].selectbox(
@@ -923,11 +1093,21 @@ if section == "Preprocessing":
 else:
     transformation_method = st.session_state.get("met_transformation_method", "None")
 transformed, transform_error = _transform(normalized, transformation_method)
-preprocessing_settings["transformation"] = {"method": transformation_method, "error": transform_error}
+preprocessing_settings["transformation"] = {
+    "method": transformation_method,
+    "error": transform_error,
+}
 stages["transformed"] = transformed.copy()
 if transformation_method != "None" and not transform_error:
     available_stage_keys.append("transformed")
-    stage_notes.append({"stage": STAGE_LABELS["transformed"], "samples": transformed.shape[0], "features": transformed.shape[1], "missing_percent": _missing_percent(transformed)})
+    stage_notes.append(
+        {
+            "stage": STAGE_LABELS["transformed"],
+            "samples": transformed.shape[0],
+            "features": transformed.shape[1],
+            "missing_percent": _missing_percent(transformed),
+        }
+    )
 
 st.session_state["met_preprocessing_stages"] = stages
 st.session_state["met_available_preprocessing_stages"] = available_stage_keys
@@ -949,6 +1129,7 @@ if section == "Preprocessing":
         format_func=lambda key: STAGE_LABELS[key],
         key="met_preprocessing_download_stage",
     )
+    # The HTML badges use stage names and colors defined in this page.
     chip_styles = {
         "raw": ("#f3f4f6", "#9ca3af", "#374151", "#e5e7eb", "#6b7280"),
         "blank_filtered": ("#eff6ff", "#60a5fa", "#1d4ed8", "#dbeafe", "#3b82f6"),
@@ -991,7 +1172,9 @@ if section == "Preprocessing":
             "<div style='font-size:14px; margin-bottom:5px;'>Data</div>",
             unsafe_allow_html=True,
         )
-        st.download_button(
+        download_button(
+            st,
+            dataset_id,
             "Download CSV",
             matrix_csv(stages[selected_stage]),
             export_filename(
@@ -1010,7 +1193,9 @@ if section == "Preprocessing":
             "<div style='font-size:14px; margin-bottom:5px;'>Settings</div>",
             unsafe_allow_html=True,
         )
-        st.download_button(
+        download_button(
+            st,
+            dataset_id,
             "Download YAML",
             metadata_yaml(preprocessing_settings),
             export_filename(
@@ -1025,13 +1210,19 @@ if section == "Preprocessing":
         )
 
 if section == "Ordination":
-    ordination_mode = st.radio("Ordination", ["PCA", "PCoA"], horizontal=True, key="met_ord_mode")
+    ordination_mode = st.radio(
+        "Ordination", ["PCA", "PCoA"], horizontal=True, key="met_ord_mode"
+    )
     categorical_ordination_fields = _categorical_fields(cohort_metadata)
-    fields = sorted(set(categorical_ordination_fields + _numeric_fields(cohort_metadata)))
+    fields = sorted(
+        set(categorical_ordination_fields + _numeric_fields(cohort_metadata))
+    )
     if ordination_mode == "PCA":
         pca_input = stages["imputed"]
         if pca_input.isna().any().any():
-            st.warning("PCA cannot be calculated because the selected matrix still contains missing values. Handle missing values in Preprocessing first.")
+            st.warning(
+                "PCA cannot be calculated because the selected matrix still contains missing values. Handle missing values in Preprocessing first."
+            )
             st.stop()
         controls = st.columns(4)
         scaling = controls[0].selectbox(
@@ -1043,14 +1234,22 @@ if section == "Ordination":
         color_choice = controls[1].selectbox(
             "Color by",
             _plot_metadata_options(fields),
-            index=(_plot_metadata_options(fields).index(_default_group(fields)) if _default_group(fields) in fields else 0),
-            format_func=lambda value: "None" if value == "None" else _display_label(value),
+            index=(
+                _plot_metadata_options(fields).index(_default_group(fields))
+                if _default_group(fields) in fields
+                else 0
+            ),
+            format_func=lambda value: (
+                "None" if value == "None" else _display_label(value)
+            ),
             key="met_pca_color",
         )
         color_field = _metadata_value(color_choice, cohort_metadata)
         n_components = min(10, max(1, pca_input.shape[0], pca_input.shape[1]))
         try:
-            scores, loadings, explained, components = _cached_pca(pca_input, scaling, n_components)
+            scores, loadings, explained, components = _calculate_pca(
+                pca_input, scaling, n_components
+            )
         except ValueError as error:
             st.error(str(error))
             st.stop()
@@ -1059,10 +1258,14 @@ if section == "Ordination":
         pca_metadata = _sample_id_column(cohort_metadata)
         pca_metadata["sample_id"] = pca_metadata["sample_id"].astype(str)
         x_axis = controls[2].selectbox("X axis", components, key="met_pca_x")
-        y_axis = controls[3].selectbox("Y axis", components, index=min(1, len(components) - 1), key="met_pca_y")
-        plot_data, pca_plot_total = _ordination_plot_data(scores, pca_metadata, color_field)
-        available_count, plot_total, availability_text = ordination_metadata_availability(
-            plot_data, pca_metadata, color_field
+        y_axis = controls[3].selectbox(
+            "Y axis", components, index=min(1, len(components) - 1), key="met_pca_y"
+        )
+        plot_data, pca_plot_total = _ordination_plot_data(
+            scores, pca_metadata, color_field
+        )
+        available_count, plot_total, availability_text = (
+            ordination_metadata_availability(plot_data, pca_metadata, color_field)
         )
         missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         st.session_state["met_pca_result"] = {
@@ -1092,7 +1295,11 @@ if section == "Ordination":
             analysis="pca",
             project=project_id,
             filters=active_filters,
-            parameters={"input_stage": "missingness-handled / imputed data", "scaling": scaling, "color_by": color_field},
+            parameters={
+                "input_stage": "missingness-handled / imputed data",
+                "scaling": scaling,
+                "color_by": color_field,
+            },
         )
         with tabs[0]:
             st.caption(
@@ -1106,49 +1313,86 @@ if section == "Ordination":
             st.plotly_chart(figure, use_container_width=True)
             # st.dataframe(scores, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
-            download_cols[0].download_button(
+            download_button(
+                download_cols[0],
+                dataset_id,
                 "Download Scores as CSV",
                 dataframe_csv(plot_data[["sample_id", *components]]),
                 export_filename(dataset_id, "metabolomics_pca_scores", scaling, "csv"),
                 "text/csv",
                 key="met_pca_scores_csv",
             )
-            download_cols[1].download_button(
+            download_button(
+                download_cols[1],
+                dataset_id,
                 "Parameters YAML",
                 metadata_yaml(pca_parameters),
-                export_filename(dataset_id, "metabolomics_pca_scores", f"{scaling}_parameters", "yaml"),
+                export_filename(
+                    dataset_id,
+                    "metabolomics_pca_scores",
+                    f"{scaling}_parameters",
+                    "yaml",
+                ),
                 "application/x-yaml",
                 key="met_pca_scores_yaml",
             )
         with tabs[1]:
             loading_cols = st.columns(2)
-            component = loading_cols[0].selectbox("Component", components, key="met_pca_component")
-            top_n = loading_cols[1].number_input("Top features", 5, min(50, len(loadings)), 20, key="met_pca_top")
+            component = loading_cols[0].selectbox(
+                "Component", components, key="met_pca_component"
+            )
+            top_n = loading_cols[1].number_input(
+                "Top features", 5, min(50, len(loadings)), 20, key="met_pca_top"
+            )
             ranked = loadings[["feature_id", component]].copy()
             ranked["absolute_loading"] = ranked[component].abs()
-            ranked = _merge_annotations(ranked.sort_values("absolute_loading", ascending=False), annotations)
+            ranked = _merge_annotations(
+                ranked.sort_values("absolute_loading", ascending=False), annotations
+            )
             st.plotly_chart(
-                px.bar(ranked.head(int(top_n)).sort_values(component), x=component, y="feature_id", orientation="h", title=f"Top {component} loadings"),
+                px.bar(
+                    ranked.head(int(top_n)).sort_values(component),
+                    x=component,
+                    y="feature_id",
+                    orientation="h",
+                    title=f"Top {component} loadings",
+                ),
                 use_container_width=True,
             )
             st.dataframe(ranked, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
-            download_cols[0].download_button(
+            download_button(
+                download_cols[0],
+                dataset_id,
                 "Download Loadings as CSV",
                 dataframe_csv(ranked),
-                export_filename(dataset_id, "metabolomics_pca_loadings", component, "csv"),
+                export_filename(
+                    dataset_id, "metabolomics_pca_loadings", component, "csv"
+                ),
                 "text/csv",
                 key="met_pca_loadings_csv",
             )
-            download_cols[1].download_button(
+            download_button(
+                download_cols[1],
+                dataset_id,
                 "Parameters YAML",
                 metadata_yaml(pca_parameters),
-                export_filename(dataset_id, "metabolomics_pca_loadings", f"{component}_parameters", "yaml"),
+                export_filename(
+                    dataset_id,
+                    "metabolomics_pca_loadings",
+                    f"{component}_parameters",
+                    "yaml",
+                ),
                 "application/x-yaml",
                 key="met_pca_loadings_yaml",
             )
         with tabs[2]:
-            variance_figure = px.bar(explained, x="component", y="proportion_explained", title="PCA explained variance")
+            variance_figure = px.bar(
+                explained,
+                x="component",
+                y="proportion_explained",
+                title="PCA explained variance",
+            )
             variance_figure.update_yaxes(title="Explained variance (%)")
             explained_display = pd.concat(
                 [
@@ -1156,7 +1400,9 @@ if section == "Ordination":
                     pd.DataFrame(
                         {
                             "component": ["Total (PC1-PC10)"],
-                            "proportion_explained": [explained["proportion_explained"].sum()],
+                            "proportion_explained": [
+                                explained["proportion_explained"].sum()
+                            ],
                         }
                     ),
                 ],
@@ -1164,28 +1410,53 @@ if section == "Ordination":
             )
             variance_cols = st.columns([1.4, 1])
             variance_cols[0].plotly_chart(variance_figure, use_container_width=True)
-            variance_cols[1].dataframe(explained_display, use_container_width=True, hide_index=True)
+            variance_cols[1].dataframe(
+                explained_display, use_container_width=True, hide_index=True
+            )
     else:
         controls = st.columns(5)
-        metric_label = controls[0].selectbox("Distance metric", ["Euclidean", "Bray-Curtis", "Manhattan"], key="met_pcoa_metric")
-        metric_map = {"Euclidean": "euclidean", "Bray-Curtis": "braycurtis", "Manhattan": "cityblock"}
+        metric_label = controls[0].selectbox(
+            "Distance metric",
+            ["Euclidean", "Bray-Curtis", "Manhattan"],
+            key="met_pcoa_metric",
+        )
+        metric_map = {
+            "Euclidean": "euclidean",
+            "Bray-Curtis": "braycurtis",
+            "Manhattan": "cityblock",
+        }
         color_choice = controls[1].selectbox(
             "Color by",
             _plot_metadata_options(fields),
-            index=(_plot_metadata_options(fields).index(_default_group(fields)) if _default_group(fields) in fields else 0),
-            format_func=lambda value: "None" if value == "None" else _display_label(value),
+            index=(
+                _plot_metadata_options(fields).index(_default_group(fields))
+                if _default_group(fields) in fields
+                else 0
+            ),
+            format_func=lambda value: (
+                "None" if value == "None" else _display_label(value)
+            ),
             key="met_pcoa_color",
         )
         color_field = _metadata_value(color_choice, cohort_metadata)
-        input_stage = controls[2].selectbox("Input stage", ["imputed", "normalized", "transformed"], format_func=lambda key: STAGE_LABELS[key], key="met_pcoa_stage")
+        input_stage = controls[2].selectbox(
+            "Input stage",
+            ["imputed", "normalized", "transformed"],
+            format_func=lambda key: STAGE_LABELS[key],
+            key="met_pcoa_stage",
+        )
         pcoa_matrix = stages[input_stage]
         if pcoa_matrix.isna().any().any():
-            st.warning("PCoA cannot be calculated because the selected matrix still contains missing values.")
+            st.warning(
+                "PCoA cannot be calculated because the selected matrix still contains missing values."
+            )
             st.stop()
         pcoa_long = _wide_to_long(pcoa_matrix)
         n_components = min(10, max(1, pcoa_matrix.shape[0] - 1))
         try:
-            scores, distance = _cached_pcoa(pcoa_long, metric_map[metric_label], n_components)
+            scores, distance = pcoa_with_distance(
+                pcoa_long, metric=metric_map[metric_label], n_components=n_components
+            )
         except ValueError as error:
             st.error(str(error))
             st.stop()
@@ -1196,10 +1467,14 @@ if section == "Ordination":
         pcoa_metadata["sample_id"] = pcoa_metadata["sample_id"].astype(str)
         components = [column for column in scores.columns if column.startswith("PCo")]
         x_axis = controls[3].selectbox("X axis", components, key="met_pcoa_x")
-        y_axis = controls[4].selectbox("Y axis", components, index=min(1, len(components) - 1), key="met_pcoa_y")
-        plot_data, pcoa_plot_total = _ordination_plot_data(scores, pcoa_metadata, color_field)
-        available_count, plot_total, availability_text = ordination_metadata_availability(
-            plot_data, pcoa_metadata, color_field
+        y_axis = controls[4].selectbox(
+            "Y axis", components, index=min(1, len(components) - 1), key="met_pcoa_y"
+        )
+        plot_data, pcoa_plot_total = _ordination_plot_data(
+            scores, pcoa_metadata, color_field
+        )
+        available_count, plot_total, availability_text = (
+            ordination_metadata_availability(plot_data, pcoa_metadata, color_field)
         )
         missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         st.session_state["met_pcoa_result"] = {
@@ -1210,7 +1485,11 @@ if section == "Ordination":
             "metric": metric_label,
             "color_by": color_field,
         }
-        explained_pct = dict(zip(explained.component, explained.proportion_explained * 100)) if not explained.empty else {}
+        explained_pct = (
+            dict(zip(explained.component, explained.proportion_explained * 100))
+            if not explained.empty
+            else {}
+        )
         figure = ordination_scatter_figure(
             plot_data,
             pcoa_metadata,
@@ -1229,7 +1508,11 @@ if section == "Ordination":
             analysis="pcoa",
             project=project_id,
             filters=active_filters,
-            parameters={"input_stage": input_stage, "distance_metric": metric_label, "color_by": color_field},
+            parameters={
+                "input_stage": input_stage,
+                "distance_metric": metric_label,
+                "color_by": color_field,
+            },
         )
         with tabs[0]:
             st.caption(
@@ -1243,28 +1526,45 @@ if section == "Ordination":
             st.plotly_chart(figure, use_container_width=True)
             # st.dataframe(scores, use_container_width=True, hide_index=True)
             download_cols = st.columns(2)
-            download_cols[0].download_button(
+            download_button(
+                download_cols[0],
+                dataset_id,
                 "Download Scores as CSV",
                 dataframe_csv(plot_data[["sample_id", *components]]),
-                export_filename(dataset_id, "metabolomics_pcoa_scores", metric_label, "csv"),
+                export_filename(
+                    dataset_id, "metabolomics_pcoa_scores", metric_label, "csv"
+                ),
                 "text/csv",
                 key="met_pcoa_scores_csv",
             )
-            download_cols[1].download_button(
+            download_button(
+                download_cols[1],
+                dataset_id,
                 "Parameters YAML",
                 metadata_yaml(pcoa_parameters),
-                export_filename(dataset_id, "metabolomics_pcoa_scores", f"{metric_label}_parameters", "yaml"),
+                export_filename(
+                    dataset_id,
+                    "metabolomics_pcoa_scores",
+                    f"{metric_label}_parameters",
+                    "yaml",
+                ),
                 "application/x-yaml",
                 key="met_pcoa_scores_yaml",
             )
             if color_field and color_field in categorical_ordination_fields:
-                permanova = _permanova(distance, plot_data[["sample_id", color_field]], color_field, 999)
+                permanova = _permanova(
+                    distance, plot_data[["sample_id", color_field]], color_field, 999
+                )
                 if not permanova.empty:
                     row = permanova.iloc[0]
                     st.markdown("**PERMANOVA results**")
                     permanova_display = pd.DataFrame(
                         [
-                            {"method name": "sample size", "value": int(row["sample_size"]), "Meaning": "Samples included"},
+                            {
+                                "method name": "sample size",
+                                "value": int(row["sample_size"]),
+                                "Meaning": "Samples included",
+                            },
                             {
                                 "method name": "number of groups",
                                 "value": int(row["number_of_groups"]),
@@ -1292,18 +1592,29 @@ if section == "Ordination":
                             },
                         ]
                     )
-                    st.dataframe(permanova_display, use_container_width=True, hide_index=True)
+                    st.dataframe(
+                        permanova_display, use_container_width=True, hide_index=True
+                    )
                 else:
                     st.info("PERMANOVA requires at least two groups and three samples.")
             elif color_field:
                 st.info("PERMANOVA is available for categorical metadata annotations.")
             else:
-                st.info("Select a metadata category in Color by to calculate PERMANOVA.")
+                st.info(
+                    "Select a metadata category in Color by to calculate PERMANOVA."
+                )
         with tabs[1]:
             if not explained.empty:
                 explained_display = explained.copy()
-                explained_display["proportion_explained"] = explained_display["proportion_explained"] * 100
-                variance_figure = px.bar(explained_display, x="component", y="proportion_explained", title="PCoA explained variance")
+                explained_display["proportion_explained"] = (
+                    explained_display["proportion_explained"] * 100
+                )
+                variance_figure = px.bar(
+                    explained_display,
+                    x="component",
+                    y="proportion_explained",
+                    title="PCoA explained variance",
+                )
                 variance_figure.update_yaxes(title="Explained variance (%)")
                 explained_display = pd.concat(
                     [
@@ -1311,7 +1622,9 @@ if section == "Ordination":
                         pd.DataFrame(
                             {
                                 "component": ["Total (PCo1-PCo10)"],
-                                "proportion_explained": [explained_display["proportion_explained"].sum()],
+                                "proportion_explained": [
+                                    explained_display["proportion_explained"].sum()
+                                ],
                             }
                         ),
                     ],
@@ -1319,7 +1632,9 @@ if section == "Ordination":
                 )
                 variance_cols = st.columns([1.4, 1])
                 variance_cols[0].plotly_chart(variance_figure, use_container_width=True)
-                variance_cols[1].dataframe(explained_display, use_container_width=True, hide_index=True)
+                variance_cols[1].dataframe(
+                    explained_display, use_container_width=True, hide_index=True
+                )
 
 
 if section == "Differential analysis":
@@ -1328,39 +1643,86 @@ if section == "Differential analysis":
         st.info("Differential analysis requires a categorical sample metadata field.")
         st.stop()
     controls = st.columns(4)
-    input_stage = controls[0].selectbox("Input matrix", ["imputed", "normalized", "transformed"], index=2, format_func=lambda key: STAGE_LABELS[key], key="met_diff_stage")
-    local_transform = controls[1].selectbox("Local transformation", ["None", "log2", "log10"], key="met_diff_transform")
+    input_stage = controls[0].selectbox(
+        "Input matrix",
+        ["imputed", "normalized", "transformed"],
+        index=2,
+        format_func=lambda key: STAGE_LABELS[key],
+        key="met_diff_stage",
+    )
+    local_transform = controls[1].selectbox(
+        "Local transformation", ["None", "log2", "log10"], key="met_diff_transform"
+    )
     group_field = controls[2].selectbox(
         "Group metadata",
         fields,
-        index=fields.index(_default_group(fields)) if _default_group(fields) in fields else 0,
+        index=(
+            fields.index(_default_group(fields))
+            if _default_group(fields) in fields
+            else 0
+        ),
         format_func=_display_label,
         key="met_diff_group_field",
     )
-    correction = controls[3].selectbox("FDR correction", ["Benjamini-Hochberg", "Benjamini-Yekutieli"], key="met_diff_correction")
+    correction = controls[3].selectbox(
+        "FDR correction",
+        ["Benjamini-Hochberg", "Benjamini-Yekutieli"],
+        key="met_diff_correction",
+    )
     matrix, local_error = _local_transform(stages[input_stage], local_transform)
     if local_error:
         st.error(local_error)
         st.stop()
-    available_groups = sorted(cohort_metadata[group_field].dropna().astype(str).unique())
-    selected_groups = st.multiselect("Groups to compare", available_groups, default=available_groups[: min(2, len(available_groups))], key="met_diff_groups")
+    available_groups = sorted(
+        cohort_metadata[group_field].dropna().astype(str).unique()
+    )
+    selected_groups = st.multiselect(
+        "Groups to compare",
+        available_groups,
+        default=available_groups[: min(2, len(available_groups))],
+        key="met_diff_groups",
+    )
     if len(selected_groups) < 2:
         st.info("Select at least two groups.")
         st.stop()
-    pair_candidates = [field for field in cohort_metadata.columns if field != group_field and cohort_metadata[field].nunique() >= 2]
-    valid_pair_field = st.selectbox("Pairing field", ["None", *pair_candidates], key="met_pair_field")
+    pair_candidates = [
+        field
+        for field in cohort_metadata.columns
+        if field != group_field and cohort_metadata[field].nunique() >= 2
+    ]
+    valid_pair_field = st.selectbox(
+        "Pairing field", ["None", *pair_candidates], key="met_pair_field"
+    )
     pair_field = None if valid_pair_field == "None" else valid_pair_field
     if len(selected_groups) == 2:
         methods = ["Welch's t-test", "Mann-Whitney U"]
         if pair_field:
             methods.extend(["Paired t-test", "Wilcoxon signed-rank"])
         method = st.selectbox("Test", methods, key="met_two_group_method")
-        result = _two_group_differential(matrix, cohort_metadata, group_field, selected_groups[0], selected_groups[1], method, correction, pair_field)
+        result = _two_group_differential(
+            matrix,
+            cohort_metadata,
+            group_field,
+            selected_groups[0],
+            selected_groups[1],
+            method,
+            correction,
+            pair_field,
+        )
         result = _merge_annotations(result, annotations)
-        fdr_threshold = st.slider("FDR threshold", 0.001, 0.25, 0.05, key="met_diff_fdr")
-        fc_threshold = st.number_input("Absolute log2FC threshold", 0.0, 10.0, 0.0, 0.25, key="met_diff_fc")
-        label_count = st.number_input("Top labelled features", 0, 30, 8, key="met_diff_labels")
-        significant = result[(result.adjusted_p_value <= fdr_threshold) & (result.log2FC.abs() >= fc_threshold)]
+        fdr_threshold = st.slider(
+            "FDR threshold", 0.001, 0.25, 0.05, key="met_diff_fdr"
+        )
+        fc_threshold = st.number_input(
+            "Absolute log2FC threshold", 0.0, 10.0, 0.0, 0.25, key="met_diff_fc"
+        )
+        label_count = st.number_input(
+            "Top labelled features", 0, 30, 8, key="met_diff_labels"
+        )
+        significant = result[
+            (result.adjusted_p_value <= fdr_threshold)
+            & (result.log2FC.abs() >= fc_threshold)
+        ]
         st.session_state["met_differential_result"] = {
             "result": result,
             "significant": significant,
@@ -1371,13 +1733,32 @@ if section == "Differential analysis":
         st.plotly_chart(figure, use_container_width=True)
         st.dataframe(result, use_container_width=True, hide_index=True)
         if not result.empty:
-            feature = st.selectbox("Inspect feature", result.feature_id.astype(str).tolist(), key="met_diff_feature")
-            style = st.radio("Feature plot style", ["Box + points", "Violin + points"], horizontal=True, key="met_diff_feature_style")
-            plot_values = pd.DataFrame({"sample_id": matrix.index.astype(str), "value": matrix[feature].to_numpy()}).merge(
+            feature = st.selectbox(
+                "Inspect feature",
+                result.feature_id.astype(str).tolist(),
+                key="met_diff_feature",
+            )
+            style = st.radio(
+                "Feature plot style",
+                ["Box + points", "Violin + points"],
+                horizontal=True,
+                key="met_diff_feature_style",
+            )
+            plot_values = pd.DataFrame(
+                {
+                    "sample_id": matrix.index.astype(str),
+                    "value": matrix[feature].to_numpy(),
+                }
+            ).merge(
                 cohort_metadata[["sample_id", group_field]], on="sample_id", how="left"
             )
-            plot_values = plot_values[plot_values[group_field].astype(str).isin(selected_groups)]
-            st.plotly_chart(_feature_distribution_plot(plot_values, group_field, style, feature), use_container_width=True)
+            plot_values = plot_values[
+                plot_values[group_field].astype(str).isin(selected_groups)
+            ]
+            st.plotly_chart(
+                _feature_distribution_plot(plot_values, group_field, style, feature),
+                use_container_width=True,
+            )
         download_results(
             dataset_id=dataset_id,
             analysis="metabolomics_differential",
@@ -1390,15 +1771,28 @@ if section == "Differential analysis":
                 analysis="differential_metabolites",
                 project=project_id,
                 filters=active_filters,
-                parameters={"input_stage": input_stage, "local_transform": local_transform, "group_field": group_field, "groups": selected_groups, "test": method, "fdr_method": correction},
+                parameters={
+                    "input_stage": input_stage,
+                    "local_transform": local_transform,
+                    "group_field": group_field,
+                    "groups": selected_groups,
+                    "test": method,
+                    "fdr_method": correction,
+                },
             ),
             key="met_diff",
         )
     else:
-        method = st.selectbox("Test", ["One-way ANOVA", "Kruskal-Wallis"], key="met_multi_group_method")
-        result, posthoc = _multi_group_differential(matrix, cohort_metadata, group_field, selected_groups, method, correction)
+        method = st.selectbox(
+            "Test", ["One-way ANOVA", "Kruskal-Wallis"], key="met_multi_group_method"
+        )
+        result, posthoc = _multi_group_differential(
+            matrix, cohort_metadata, group_field, selected_groups, method, correction
+        )
         result = _merge_annotations(result, annotations)
-        fdr_threshold = st.slider("FDR threshold", 0.001, 0.25, 0.05, key="met_multi_fdr")
+        fdr_threshold = st.slider(
+            "FDR threshold", 0.001, 0.25, 0.05, key="met_multi_fdr"
+        )
         significant = result[result.adjusted_p_value <= fdr_threshold]
         st.session_state["met_differential_result"] = {
             "result": result,
@@ -1410,23 +1804,46 @@ if section == "Differential analysis":
         if not posthoc.empty:
             with st.expander("Post-hoc results"):
                 st.dataframe(posthoc, use_container_width=True, hide_index=True)
-        feature_options = significant.feature_id.astype(str).tolist() or result.feature_id.astype(str).head(50).tolist()
+        feature_options = (
+            significant.feature_id.astype(str).tolist()
+            or result.feature_id.astype(str).head(50).tolist()
+        )
         if feature_options:
-            feature = st.selectbox("Inspect feature", feature_options, key="met_multi_feature")
-            plot_values = pd.DataFrame({"sample_id": matrix.index.astype(str), "value": matrix[feature].to_numpy()}).merge(
+            feature = st.selectbox(
+                "Inspect feature", feature_options, key="met_multi_feature"
+            )
+            plot_values = pd.DataFrame(
+                {
+                    "sample_id": matrix.index.astype(str),
+                    "value": matrix[feature].to_numpy(),
+                }
+            ).merge(
                 cohort_metadata[["sample_id", group_field]], on="sample_id", how="left"
             )
-            plot_values = plot_values[plot_values[group_field].astype(str).isin(selected_groups)]
-            st.plotly_chart(_feature_distribution_plot(plot_values, group_field, "Box + points", feature), use_container_width=True)
-        st.download_button(
+            plot_values = plot_values[
+                plot_values[group_field].astype(str).isin(selected_groups)
+            ]
+            st.plotly_chart(
+                _feature_distribution_plot(
+                    plot_values, group_field, "Box + points", feature
+                ),
+                use_container_width=True,
+            )
+        download_button(
+            st,
+            dataset_id,
             "Results CSV",
             dataframe_csv(result),
-            export_filename(dataset_id, "metabolomics_multi_group_differential", method, "csv"),
+            export_filename(
+                dataset_id, "metabolomics_multi_group_differential", method, "csv"
+            ),
             "text/csv",
             key="met_multi_download",
         )
         if not posthoc.empty:
-            st.download_button(
+            download_button(
+                st,
+                dataset_id,
                 "Post-hoc CSV",
                 dataframe_csv(posthoc),
                 export_filename(dataset_id, "metabolomics_posthoc", method, "csv"),
@@ -1437,13 +1854,39 @@ if section == "Differential analysis":
 
 if section == "Heatmap":
     controls = st.columns(4)
-    input_stage = controls[0].selectbox("Input matrix", ["imputed", "normalized", "transformed"], index=2, format_func=lambda key: STAGE_LABELS[key], key="met_heat_stage")
-    source = controls[1].selectbox("Feature source", ["Top variable metabolites/features", "Significant metabolites from Differential analysis", "Manually selected metabolites"], key="met_heat_source")
-    scale = controls[2].selectbox("Visualization scaling", ["None", "Row z-score"], key="met_heat_scale")
-    annotation = controls[3].selectbox("Metadata annotation", _plot_metadata_options(_categorical_fields(cohort_metadata)), key="met_heat_annotation")
+    input_stage = controls[0].selectbox(
+        "Input matrix",
+        ["imputed", "normalized", "transformed"],
+        index=2,
+        format_func=lambda key: STAGE_LABELS[key],
+        key="met_heat_stage",
+    )
+    source = controls[1].selectbox(
+        "Feature source",
+        [
+            "Top variable metabolites/features",
+            "Significant metabolites from Differential analysis",
+            "Manually selected metabolites",
+        ],
+        key="met_heat_source",
+    )
+    scale = controls[2].selectbox(
+        "Visualization scaling", ["None", "Row z-score"], key="met_heat_scale"
+    )
+    annotation = controls[3].selectbox(
+        "Metadata annotation",
+        _plot_metadata_options(_categorical_fields(cohort_metadata)),
+        key="met_heat_annotation",
+    )
     matrix = stages[input_stage]
     if source == "Top variable metabolites/features":
-        top_n = st.number_input("Number of features", 5, min(200, matrix.shape[1]), min(40, matrix.shape[1]), key="met_heat_top")
+        top_n = st.number_input(
+            "Number of features",
+            5,
+            min(200, matrix.shape[1]),
+            min(40, matrix.shape[1]),
+            key="met_heat_top",
+        )
         features = matrix.var(axis=0, skipna=True).nlargest(int(top_n)).index.tolist()
     elif source == "Significant metabolites from Differential analysis":
         diff = st.session_state.get("met_differential_result")
@@ -1454,28 +1897,50 @@ if section == "Heatmap":
         features = diff["significant"].feature_id.astype(str).tolist()
     else:
         labels = _feature_labels(matrix.columns.astype(str).tolist(), annotations)
-        selected = st.multiselect("Metabolites/features", list(labels), format_func=lambda value: labels[value], key="met_heat_manual")
+        selected = st.multiselect(
+            "Metabolites/features",
+            list(labels),
+            format_func=lambda value: labels[value],
+            key="met_heat_manual",
+        )
         features = selected
     if not features:
         st.info("Select at least one feature for the heatmap.")
         st.stop()
-    heatmap = matrix.loc[:, [feature for feature in features if feature in matrix.columns]].copy()
+    heatmap = matrix.loc[
+        :, [feature for feature in features if feature in matrix.columns]
+    ].copy()
     if scale == "Row z-score":
         heatmap_t = heatmap.T
-        heatmap_t = heatmap_t.sub(heatmap_t.mean(axis=1), axis=0).div(heatmap_t.std(axis=1, ddof=1).replace(0, np.nan), axis=0)
+        heatmap_t = heatmap_t.sub(heatmap_t.mean(axis=1), axis=0).div(
+            heatmap_t.std(axis=1, ddof=1).replace(0, np.nan), axis=0
+        )
         heatmap = heatmap_t.T
-    cluster_features = st.checkbox("Cluster metabolites/features", value=True, key="met_cluster_features")
-    cluster_samples = st.checkbox("Cluster samples", value=True, key="met_cluster_samples")
+    cluster_features = st.checkbox(
+        "Cluster metabolites/features", value=True, key="met_cluster_features"
+    )
+    cluster_samples = st.checkbox(
+        "Cluster samples", value=True, key="met_cluster_samples"
+    )
     if cluster_samples and heatmap.shape[0] > 2:
-        sample_linkage = linkage(heatmap.fillna(0).to_numpy(), method="average", metric="euclidean")
+        sample_linkage = linkage(
+            heatmap.fillna(0).to_numpy(), method="average", metric="euclidean"
+        )
         sample_order = heatmap.index[leaves_list(sample_linkage)]
         heatmap = heatmap.loc[sample_order]
     if cluster_features and heatmap.shape[1] > 2:
-        feature_linkage = linkage(heatmap.fillna(0).T.to_numpy(), method="average", metric="euclidean")
+        feature_linkage = linkage(
+            heatmap.fillna(0).T.to_numpy(), method="average", metric="euclidean"
+        )
         feature_order = heatmap.columns[leaves_list(feature_linkage)]
         heatmap = heatmap.loc[:, feature_order]
     display = heatmap.T
-    figure = px.imshow(display, aspect="auto", color_continuous_scale="Viridis", title="Metabolomics heatmap")
+    figure = px.imshow(
+        display,
+        aspect="auto",
+        color_continuous_scale="Viridis",
+        title="Metabolomics heatmap",
+    )
     figure.update_layout(xaxis_title="Sample", yaxis_title="Feature")
     st.plotly_chart(figure, use_container_width=True)
     download_results(
@@ -1489,20 +1954,43 @@ if section == "Heatmap":
             analysis="heatmap",
             project=project_id,
             filters=active_filters,
-            parameters={"input_stage": input_stage, "feature_source": source, "scaling": scale, "metadata_annotation": annotation},
+            parameters={
+                "input_stage": input_stage,
+                "feature_source": source,
+                "scaling": scale,
+                "metadata_annotation": annotation,
+            },
         ),
         key="met_heatmap",
     )
 
 
 if section == "Feature explorer":
-    input_stage = st.selectbox("Input matrix", ["imputed", "normalized", "transformed"], index=2, format_func=lambda key: STAGE_LABELS[key], key="met_feature_stage")
+    input_stage = st.selectbox(
+        "Input matrix",
+        ["imputed", "normalized", "transformed"],
+        index=2,
+        format_func=lambda key: STAGE_LABELS[key],
+        key="met_feature_stage",
+    )
     matrix = stages[input_stage]
     labels = _feature_labels(matrix.columns.astype(str).tolist(), annotations)
-    feature = st.selectbox("Feature", list(labels), format_func=lambda value: labels[value], key="met_feature_selected")
-    st.session_state["met_selected_feature"] = {"feature_id": feature, "input_stage": input_stage}
+    feature = st.selectbox(
+        "Feature",
+        list(labels),
+        format_func=lambda value: labels[value],
+        key="met_feature_selected",
+    )
+    st.session_state["met_selected_feature"] = {
+        "feature_id": feature,
+        "input_stage": input_stage,
+    }
     info = _annotation_display(feature, annotations)
-    title = labels.get(feature, feature).split(" | ")[1] if " | " in labels.get(feature, feature) else feature
+    title = (
+        labels.get(feature, feature).split(" | ")[1]
+        if " | " in labels.get(feature, feature)
+        else feature
+    )
     st.markdown(f"**{title}**")
     st.dataframe(info, use_container_width=True, hide_index=True)
     fields = _categorical_fields(cohort_metadata)
@@ -1513,14 +2001,20 @@ if section == "Feature explorer":
     group_field = controls[0].selectbox(
         "Visualize by",
         fields,
-        index=fields.index(_default_group(fields)) if _default_group(fields) in fields else 0,
+        index=(
+            fields.index(_default_group(fields))
+            if _default_group(fields) in fields
+            else 0
+        ),
         format_func=_display_label,
         key="met_feature_group",
     )
-    style = controls[1].selectbox("Plot style", ["Box + points", "Violin + points"], key="met_feature_style")
-    plot_data = pd.DataFrame({"sample_id": matrix.index.astype(str), "value": matrix[feature].to_numpy()}).merge(
-        cohort_metadata[["sample_id", group_field]], on="sample_id", how="left"
+    style = controls[1].selectbox(
+        "Plot style", ["Box + points", "Violin + points"], key="met_feature_style"
     )
+    plot_data = pd.DataFrame(
+        {"sample_id": matrix.index.astype(str), "value": matrix[feature].to_numpy()}
+    ).merge(cohort_metadata[["sample_id", group_field]], on="sample_id", how="left")
     st.caption(
         f"{len(plot_data):,} samples · median {plot_data.value.median():.3g} · "
         f"IQR {plot_data.value.quantile(0.25):.3g}-{plot_data.value.quantile(0.75):.3g}"
@@ -1538,7 +2032,11 @@ if section == "Feature explorer":
             analysis="feature_explorer",
             project=project_id,
             filters=active_filters,
-            parameters={"input_stage": input_stage, "feature_id": feature, "group_by": group_field},
+            parameters={
+                "input_stage": input_stage,
+                "feature_id": feature,
+                "group_by": group_field,
+            },
         ),
         key="met_feature_download",
     )

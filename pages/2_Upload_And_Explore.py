@@ -40,7 +40,7 @@ from src.data.upload_tables import (
 )
 
 st.title("Upload & Explore")
-st.caption("Add processed data to the portal")
+st.caption("Uploaded files are processed in memory for this session.")
 
 
 PROJECTS = [f"P{i}" for i in range(1, 9)] + ["Other / temporary"]
@@ -66,9 +66,6 @@ OTHER_ROLE_OPTIONS = {
     "Mechanistic evidence table": "validation_evidence",
     "Other processed table": "other",
 }
-@st.cache_data(show_spinner=False)
-def parse_uploaded_table(filename: str, content: bytes) -> pd.DataFrame:
-    return read_processed_file(filename, content)
 
 
 def apply_sample_filters(
@@ -132,10 +129,11 @@ def apply_sample_filters(
 
 
 def upload_slot(label: str, key: str):
+    generation = st.session_state.get("upload_generation", 0)
     return st.file_uploader(
         label,
         type=["csv", "tsv", "parquet", "xlsx"],
-        key=key,
+        key=f"{key}_{generation}",
         help="Processed CSV, TSV, Parquet, or XLSX tables only.",
     )
 
@@ -192,7 +190,7 @@ def parsed_uploads(uploaded_files: dict[str, object]) -> tuple[dict, dict]:
         if file is None:
             continue
         try:
-            tables[role] = parse_uploaded_table(file.name, file.getvalue())
+            tables[role] = read_processed_file(file.name, file.getvalue())
             filenames[role] = file.name
         except Exception as exc:
             errors[role] = str(exc)
@@ -267,7 +265,9 @@ def select_column(
     return selected
 
 
-def render_microbe_metabolite_mapping(df: pd.DataFrame) -> tuple[pd.DataFrame | None, dict]:
+def render_microbe_metabolite_mapping(
+    df: pd.DataFrame,
+) -> tuple[pd.DataFrame | None, dict]:
     detection = detect_microbe_metabolite_structure(df)
     detected_format = detection["format"]
     if detected_format == "long":
@@ -282,7 +282,9 @@ def render_microbe_metabolite_mapping(df: pd.DataFrame) -> tuple[pd.DataFrame | 
             "The table appears to contain multiple numeric measurement columns. "
             "Please confirm the identifier and measurement columns."
         )
-    st.caption("Unsure which columns to select? See **Help & Data Guide** for examples.")
+    st.caption(
+        "Unsure which columns to select? See **Help & Data Guide** for examples."
+    )
     input_format = st.radio(
         "Confirmed structure",
         ["long", "wide"],
@@ -384,9 +386,7 @@ def render_microbe_metabolite_mapping(df: pd.DataFrame) -> tuple[pd.DataFrame | 
             if value
         }
         default_measurements = [
-            col
-            for col in detection["numeric_columns"]
-            if col not in id_columns
+            col for col in detection["numeric_columns"] if col not in id_columns
         ] or [col for col in columns if col not in id_columns]
         mapping["metabolite_columns"] = st.multiselect(
             "Metabolite measurement columns",
@@ -487,14 +487,11 @@ def build_mapped_tables(
         mapping[role] = {
             "use_sample_mapping": use_sample_mapping,
             "source_sample_column": (
-                selected_sample_col
-                if selected_sample_col != "Not connected"
-                else None
+                selected_sample_col if selected_sample_col != "Not connected" else None
             ),
             "canonical_sample_column": (
                 "sample_id"
-                if use_sample_mapping
-                and selected_sample_col != "Not connected"
+                if use_sample_mapping and selected_sample_col != "Not connected"
                 else None
             ),
         }
@@ -588,11 +585,8 @@ with st.expander("+ Add data type", expanded=False):
     else:
         microbe_metabolite_file = None
         strain_metadata_file = None
-        other_file = extra_col2.file_uploader(
-            "Upload file",
-            type=["csv", "tsv", "parquet", "xlsx"],
-            key="upload_other_file",
-        )
+        with extra_col2:
+            other_file = upload_slot("Upload file", "upload_other_file")
 
 uploaded_files = {
     "sample_metadata": sample_file,
@@ -734,6 +728,7 @@ for role, table in raw_tables.items():
         c3.caption(f"`{feature_col}`" if feature_col else "not detected")
         c4.caption("annotation")
 
+# Apply identifier mappings before checking sample overlap and validating tables.
 mapped_tables, identifier_mapping = build_mapped_tables(raw_tables)
 sample_sets = {
     role: set(table["sample_id"].dropna().astype(str))
@@ -820,6 +815,7 @@ else:
     st.success(validation_status_message(report))
 
 if report.get("valid") and report.get("tables"):
+    # A content signature lets reruns reuse an existing temporary registration.
     dataset_type = (
         "microbe_metabolite"
         if "microbe_metabolite" in report.get("tables", {})
@@ -836,8 +832,8 @@ if report.get("valid") and report.get("tables"):
         signatures=st.session_state.get("registered_temporary_datasets", {}),
         signature=signature,
         dataset_name=dataset_name or "Uploaded processed dataset",
-        dataset_type=dataset_type,
         validated=report,
+        filenames=filenames,
     )
     st.session_state["temporary_datasets"] = registry
     st.session_state["registered_temporary_datasets"] = signatures
@@ -869,8 +865,14 @@ if validated_tables:
                     {
                         "File": role_label("microbe_metabolite"),
                         "Selected connection column": "connection_id",
-                        "Matched": matched if matched is not None else "Metadata not supplied",
-                        "Unmatched": unmatched if unmatched is not None else "Metadata not supplied",
+                        "Matched": (
+                            matched if matched is not None else "Metadata not supplied"
+                        ),
+                        "Unmatched": (
+                            unmatched
+                            if unmatched is not None
+                            else "Metadata not supplied"
+                        ),
                         "Expected": total,
                     }
                 ]

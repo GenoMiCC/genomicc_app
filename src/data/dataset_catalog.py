@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pandas as pd
 
-from src.data.discovery import dataset_file, discover_datasets
+from src.data.discovery import discover_datasets
 from src.data.metadata_semantics import find_patient_id_column
 from src.data.roles import role_category, role_label, role_sort_key, table_dimension_text
-from src.data.table_schema import read_dataset_table
+from src.data.table_schema import read_dataset_role
 
 
 def example_and_temporary_catalogue(temporary_records: list[dict] | None = None) -> pd.DataFrame:
@@ -25,21 +25,11 @@ def dataset_file_records(row: pd.Series | dict) -> list[dict]:
     for role, filename in sorted(
         row.get("files", {}).items(), key=lambda item: role_sort_key(item[0])
     ):
-        path = dataset_file(row, role)
-        if not path or not path.exists():
-            records.append(
-                {
-                    "role": role,
-                    "label": role_label(role),
-                    "category": role_category(role),
-                    "filename": filename,
-                    "dimensions": "Unavailable",
-                }
-            )
-            continue
-
         try:
-            dimensions = table_dimension_text(role, read_dataset_table(path))
+            table = read_dataset_role(row, role)
+            dimensions = (
+                table_dimension_text(role, table) if table is not None else "Unavailable"
+            )
         except Exception:
             dimensions = "Unreadable"
 
@@ -56,11 +46,10 @@ def dataset_file_records(row: pd.Series | dict) -> list[dict]:
 
 
 def sample_summary(row: pd.Series | dict) -> dict[str, str]:
-    sample_path = dataset_file(row, "sample_metadata")
-    if not sample_path or not sample_path.exists():
+    sample_metadata = read_dataset_role(row, "sample_metadata")
+    if sample_metadata is None:
         return {"samples": "-", "patients": "-"}
 
-    sample_metadata = read_dataset_table(sample_path)
     samples = (
         f"{sample_metadata['sample_id'].nunique():,}"
         if "sample_id" in sample_metadata
@@ -73,9 +62,8 @@ def sample_summary(row: pd.Series | dict) -> dict[str, str]:
             "patients": f"{sample_metadata[patient_col].dropna().nunique():,}",
         }
 
-    clinical_path = dataset_file(row, "clinical_metadata")
-    if clinical_path and clinical_path.exists():
-        clinical_metadata = read_dataset_table(clinical_path)
+    clinical_metadata = read_dataset_role(row, "clinical_metadata")
+    if clinical_metadata is not None:
         patient_col = find_patient_id_column(clinical_metadata)
         if patient_col is not None:
             return {
@@ -86,21 +74,19 @@ def sample_summary(row: pd.Series | dict) -> dict[str, str]:
 
 
 def safe_analysis_metadata(row: pd.Series | dict) -> pd.DataFrame:
-    sample_path = dataset_file(row, "sample_metadata")
-    if not sample_path or not sample_path.exists():
+    metadata = read_dataset_role(row, "sample_metadata")
+    if metadata is None:
         return pd.DataFrame()
 
-    metadata = read_dataset_table(sample_path).copy()
     if "sample_id" not in metadata:
         return metadata
     metadata["sample_id"] = metadata["sample_id"].astype(str)
     metadata = metadata.drop_duplicates("sample_id")
 
-    clinical_path = dataset_file(row, "clinical_metadata")
-    if not clinical_path or not clinical_path.exists():
+    clinical = read_dataset_role(row, "clinical_metadata")
+    if clinical is None:
         return metadata
 
-    clinical = read_dataset_table(clinical_path).copy()
     if "sample_id" in clinical:
         clinical["sample_id"] = clinical["sample_id"].astype(str)
         if not clinical["sample_id"].duplicated().any():
@@ -160,14 +146,11 @@ def identifier_table(row: pd.Series | dict) -> pd.DataFrame:
     records = []
     sample_level_roles = []
     for role in roles:
-        path = dataset_file(row, role)
-        if not path or not path.exists():
-            continue
         try:
-            table = read_dataset_table(path)
+            table = read_dataset_role(row, role)
         except Exception:
             continue
-        if "sample_id" in table.columns:
+        if table is not None and "sample_id" in table.columns:
             sample_level_roles.append(role_label(role))
     if sample_level_roles:
         records.append(
@@ -216,14 +199,11 @@ def identifier_table(row: pd.Series | dict) -> pd.DataFrame:
 
 
 def sample_level_ids(row: pd.Series | dict, role: str = "sample_metadata") -> set[str]:
-    path = dataset_file(row, role)
-    if not path or not path.exists():
-        return set()
     try:
-        table = read_dataset_table(path)
+        table = read_dataset_role(row, role)
     except Exception:
         return set()
-    if "sample_id" not in table:
+    if table is None or "sample_id" not in table:
         return set()
     return set(table["sample_id"].astype(str))
 
@@ -234,11 +214,10 @@ def metadata_role_tables(row: pd.Series | dict) -> list[tuple[str, str, pd.DataF
         ("clinical_metadata", "Clinical metadata"),
         ("sample_metadata", "Sample metadata"),
     ]:
-        path = dataset_file(row, role)
-        if not path or not path.exists():
-            continue
         try:
-            tables.append((role, label, read_dataset_table(path)))
+            table = read_dataset_role(row, role)
         except Exception:
             continue
+        if table is not None:
+            tables.append((role, label, table))
     return tables

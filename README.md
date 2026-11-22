@@ -10,7 +10,7 @@ The portal is designed for integration and exploration of processed multi-omics 
 
 ## Supported Input Types
 
-The top-level **Upload & Explore** page uses one unified workflow for shared sample metadata plus any combination of processed amplicon, WGS, metabolomics, and proteomics tables. User-facing uploads accept CSV, TSV, or Parquet in wide `sample_id + features` form or tidy `sample_id/feature_id/value` form. When multiple tables are supplied, only sample IDs present in metadata and every uploaded omics table are retained, preventing unlinked samples from entering cross-omics analyses. Validated matrices are converted to the portal's internal wide Parquet representation. Amplicon/WGS and metabolomics feed the existing analysis pages; proteomics is currently available for validation, storage, and preview.
+The top-level **Upload & Explore** page uses one workflow for shared sample metadata and processed omics tables. When multiple tables are supplied, analysis uses sample IDs present in metadata and every uploaded omics table. Validated matrices are kept in wide format in session memory.
 
 ## Unsupported Raw Data
 
@@ -34,7 +34,13 @@ data-access, discovery and validation modules
 processed consortium datasets in file_storage/
 ```
 
-Scientific calculations in `src/analysis` do not import Streamlit and can be called directly from Python. `src/services/exports.py` provides framework-independent serialization and reproducibility metadata. Streamlit session state stores only presentation choices and references to temporary uploads; validated tables reside in an isolated operating-system temporary directory and are not persistent consortium storage.
+Scientific calculations in `src/analysis` can be called directly from Python. `src/services/exports.py` serializes analysis results and parameters.
+
+## Upload privacy
+
+The app keeps uploaded tables and analysis state in memory for the current browser session. **Clear uploaded dataset** clears all uploads and analysis state for that session. Disconnected sessions cannot reconnect to the previous workspace. For uploaded data, use Plotly's browser toolbar to export figures.
+
+Before hosting, verify that the deployment's proxy, logs, and monitoring have upload-content retention disabled.
 
 ## Install and run
 

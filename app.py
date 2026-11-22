@@ -1,10 +1,13 @@
 """Top-level sectioned navigation for the GenoMiCC Streamlit portal."""
 
 import streamlit as st
+
 from src.components.dataframe_formatting import apply_global_dataframe_formatting
+from src.components.upload_session import clear_upload_session, configure_upload_privacy
 from src.config import PROJECT_NAME
 
 st.set_page_config(page_title=PROJECT_NAME, page_icon="🧬", layout="wide")
+configure_upload_privacy()
 apply_global_dataframe_formatting()
 
 pages = {
@@ -45,6 +48,7 @@ pages = {
 }
 page = st.navigation(pages)
 
+# Use the same download button styling across pages.
 st.markdown(
     """
     <style>
@@ -72,6 +76,7 @@ st.markdown(
 )
 
 with st.sidebar:
+    # Export helpers read these preferences from session state.
     with st.expander("Figure export", expanded=False):
         st.selectbox(
             "Figure format",
@@ -87,31 +92,11 @@ with st.sidebar:
             help="Raster export resolution. DPI does not affect SVG or PDF.",
         )
     st.divider()
-    has_upload_workspace = bool(st.session_state.get("upload_workspace"))
-    if st.button(
+    st.button(
         "Clear uploaded dataset",
-        disabled=not has_upload_workspace,
-        help="Clear the current session-scoped uploaded dataset workspace.",
-    ):
-        active_dataset_id = st.session_state.get("active_temporary_dataset_id")
-        if active_dataset_id:
-            st.session_state["temporary_datasets"] = [
-                dataset
-                for dataset in st.session_state.get("temporary_datasets", [])
-                if dataset.get("dataset_id") != active_dataset_id
-            ]
-        for key in [
-            "upload_workspace",
-            "uploaded_files",
-            "file_role_mapping",
-            "identifier_mapping",
-            "active_sample_filters",
-            "selected_sample_ids",
-            "active_temporary_dataset_id",
-            "registered_temporary_datasets",
-            "upload_filter_fields",
-        ]:
-            st.session_state.pop(key, None)
-        st.rerun()
+        key="clear_upload_session",
+        on_click=clear_upload_session,
+        help="Clear all uploaded datasets and analysis state from this session.",
+    )
 
 page.run()

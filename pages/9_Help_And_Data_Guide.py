@@ -108,6 +108,7 @@ with st.expander("Rule-based column suggestions", expanded=False):
         "the user confirms or changes the mapping in Upload & Explore."
     )
 
+# Use example datasets for the guide's table previews.
 catalogue = discover_datasets()
 if "is_example" in catalogue:
     catalogue = catalogue[catalogue["is_example"].fillna(False)].copy()
@@ -183,7 +184,9 @@ else:
                     key_prefix="download_help",
                 )
             else:
-                st.warning("The selected file is listed in metadata but is unavailable.")
+                st.warning(
+                    "The selected file is listed in metadata but is unavailable."
+                )
 
 with st.expander("Common identifiers", expanded=False):
     identifiers = identifier_table(row)

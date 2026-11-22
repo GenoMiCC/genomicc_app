@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from src.data.discovery import dataset_file
 from src.data.metadata_semantics import normalize_column_name
 from src.data.roles import role_category, role_label, role_sort_key, table_dimension_text
 
@@ -17,6 +18,16 @@ def read_dataset_table(path: str | Path) -> pd.DataFrame:
     if path.suffix == ".tsv":
         return pd.read_csv(path, sep="\t", float_precision="round_trip")
     return pd.read_csv(path)
+
+
+def read_dataset_role(dataset: dict | pd.Series, role: str) -> pd.DataFrame | None:
+    """Read a repository table or return a copy of a session's uploaded table."""
+    tables = dataset.get("tables")
+    if isinstance(tables, dict):
+        table = tables.get(role)
+        return table.copy() if table is not None else None
+    path = dataset_file(dataset, role)
+    return read_dataset_table(path) if path is not None and path.is_file() else None
 
 
 def summarize_metadata_attributes(df: pd.DataFrame) -> pd.DataFrame:

@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from pathlib import Path
 import re
 
 import numpy as np
 import pandas as pd
 
 from src.data.dataset_catalog import safe_analysis_metadata
-from src.data.discovery import dataset_file
 from src.data.metadata_semantics import (
     SAMPLE_ID_ALIASES,
     categorical_metadata_columns,
@@ -20,7 +18,7 @@ from src.data.metadata_semantics import (
     normalize_column_name,
 )
 from src.data.roles import role_label
-from src.data.table_schema import read_dataset_table
+from src.data.table_schema import read_dataset_role
 
 
 FEATURE_TYPE_ROLES: dict[str, tuple[str, ...]] = {
@@ -302,13 +300,11 @@ def add_within_project_scaled_value(measurements: pd.DataFrame) -> pd.DataFrame:
 
 
 def _read_role(record: dict | pd.Series, role: str) -> pd.DataFrame:
-    path = dataset_file(record, role)
-    if path is None or not Path(path).exists():
-        return pd.DataFrame()
     try:
-        return read_dataset_table(path)
+        table = read_dataset_role(record, role)
     except Exception:
         return pd.DataFrame()
+    return table if table is not None else pd.DataFrame()
 
 
 def _wide_feature_rows(

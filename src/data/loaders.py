@@ -1,12 +1,11 @@
 """Backward-compatible loaders backed by the minimal local file layout."""
 
 from __future__ import annotations
-from pathlib import Path
 import pandas as pd
 from src.config import METADATA_DIR
-from src.data.discovery import dataset_file, discover_datasets
+from src.data.discovery import discover_datasets
 from src.data.schemas import validate_sample_metadata, validate_wide_abundance
-from src.data.table_schema import read_dataset_table
+from src.data.table_schema import read_dataset_role
 
 
 def _p1() -> pd.Series:
@@ -18,24 +17,16 @@ def _p1() -> pd.Series:
 
 
 def _read_role(role: str) -> pd.DataFrame:
-    path = dataset_file(_p1(), role)
-    if path is None or not path.exists():
-        return pd.DataFrame()
-    return read_dataset_table(path)
+    return load_dataset_role(_p1(), role)
 
 
-def load_dataset_role(dataset_path: str, files: dict, role: str) -> pd.DataFrame:
-    filename = files.get(role)
-    if not filename:
-        return pd.DataFrame()
-    path = Path(dataset_path) / filename
-    if not path.exists():
-        return pd.DataFrame()
-    return read_dataset_table(path)
+def load_dataset_role(dataset: dict | pd.Series, role: str) -> pd.DataFrame:
+    table = read_dataset_role(dataset, role)
+    return table if table is not None else pd.DataFrame()
 
 
-def load_dataset_matrix(dataset_path: str, files: dict, omics: str) -> pd.DataFrame:
-    wide = load_dataset_role(dataset_path, files, omics)
+def load_dataset_matrix(dataset: dict | pd.Series, omics: str) -> pd.DataFrame:
+    wide = load_dataset_role(dataset, omics)
     validate_wide_abundance(wide.columns.tolist())
     unit = (
         "relative_abundance"
@@ -46,7 +37,7 @@ def load_dataset_matrix(dataset_path: str, files: dict, omics: str) -> pd.DataFr
     long["omics_type"] = omics
     long["unit"] = unit
     long["processing_version"] = (
-        "uploaded" if "temporary_" in dataset_path else "registered"
+        "uploaded" if dataset.get("is_temporary") is True else "registered"
     )
     return long
 

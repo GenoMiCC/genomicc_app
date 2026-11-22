@@ -1,6 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import pytest
+from streamlit.testing.v1 import AppTest
 from src.config import FILE_STORAGE_DIR, MICROBIOME_PATH
 from src.data.discovery import discover_datasets
 from src.data.ingestion import (
@@ -26,6 +27,18 @@ def test_p1_compatibility_loaders():
     assert len(samples) > 0
     assert samples.sample_id.is_unique
     assert {"sample_id", "feature_id", "value"}.issubset(micro)
+
+
+def test_metabolomics_uses_the_selected_project_sample_metadata():
+    app = AppTest.from_file("app.py", default_timeout=15).run()
+    app.session_state["met_dataset"] = "example_P4_001"
+    app.switch_page("pages/5_Metabolomics.py").run()
+
+    assert not app.exception
+    assert app.selectbox(key="met_dataset").value == "example_P4_001"
+    metrics = {metric.label: metric.value for metric in app.metric}
+    assert metrics["Selected samples"] == metrics["Total samples"] == "18"
+    assert metrics["Metabolite features"] == "8"
 
 
 def test_duckdb_queries_wide_tsv_as_tidy():

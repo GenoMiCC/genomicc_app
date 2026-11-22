@@ -5,7 +5,6 @@ from io import BytesIO
 from pathlib import Path
 import hashlib
 import json
-import tempfile
 import uuid
 import pandas as pd
 import yaml
@@ -524,42 +523,36 @@ def validate_upload_bundle(
     }
 
 
-def persist_temporary_dataset(
+def build_temporary_dataset(
     *,
     dataset_name: str,
-    dataset_type: str,
     validated: dict,
+    filenames: dict[str, str] | None = None,
     is_example: bool = False,
 ) -> dict:
-    """Write validated tables to an isolated OS temporary directory for this session."""
+    """Build an upload record for the caller's session memory."""
     if not validated.get("valid"):
-        raise ValueError("Cannot persist an invalid upload")
-    dataset_id = f"temporary_{uuid.uuid4().hex[:10]}"
-    root = Path(tempfile.mkdtemp(prefix=f"genomicc_{dataset_id}_"))
-    files = {}
-    for role, table in validated["tables"].items():
-        if role in {"microbiome", "amplicon", "wgs", "metabolomics", "proteomics"}:
-            filename = f"{role}_abundance.parquet"
-            table.to_parquet(root / filename, index=False)
-        else:
-            filename = f"{role}.csv"
-            table.to_csv(root / filename, index=False)
-        files[role] = filename
-    omics = [role for role in validated["tables"] if role not in NON_OMICS_ROLES]
-    metadata = {
-        "dataset_id": dataset_id,
+        raise ValueError("Cannot register an invalid upload")
+    tables = {role: table.copy() for role, table in validated["tables"].items()}
+    sample_metadata = tables.get("sample_metadata", pd.DataFrame())
+    project_ids = (
+        sample_metadata.get("project_id", pd.Series(dtype=str)).dropna().unique()
+    )
+    filenames = filenames or {}
+    return {
+        "dataset_id": f"temporary_{uuid.uuid4().hex}",
         "dataset_name": dataset_name,
-        "omics": omics,
+        "project_id": str(project_ids[0]) if len(project_ids) == 1 else "Temporary",
+        "producing_group": "",
+        "sample_type": [],
+        "omics": [role for role in tables if role not in NON_OMICS_ROLES],
         "is_example": is_example,
         "is_temporary": True,
         "source": "temporary/uploaded",
-        "files": files,
+        "files": {role: filenames.get(role, role) for role in tables},
+        "tables": tables,
         "capabilities": validated["capabilities"],
     }
-    (root / "dataset_metadata.yaml").write_text(
-        yaml.safe_dump(metadata, sort_keys=False)
-    )
-    return {**metadata, "dataset_path": str(root)}
 
 
 def temporary_dataset_signature(
@@ -595,8 +588,8 @@ def register_temporary_dataset(
     signatures: dict[str, str],
     signature: str,
     dataset_name: str,
-    dataset_type: str,
     validated: dict,
+    filenames: dict[str, str] | None = None,
     is_example: bool = False,
 ) -> tuple[list[dict], dict[str, str], dict, bool]:
     """Register a validated upload once and return the active dataset record."""
@@ -609,10 +602,10 @@ def register_temporary_dataset(
         if existing is not None:
             return registry, signatures, existing, False
 
-    record = persist_temporary_dataset(
+    record = build_temporary_dataset(
         dataset_name=dataset_name,
-        dataset_type=dataset_type,
         validated=validated,
+        filenames=filenames,
         is_example=is_example,
     )
     registry = [

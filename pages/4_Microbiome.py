@@ -46,25 +46,6 @@ ANALYSIS_DESCRIPTIONS = {
 }
 
 
-@st.cache_data(show_spinner=False)
-def cached_alpha(data: pd.DataFrame) -> pd.DataFrame:
-    return alpha_diversity(data)
-
-
-@st.cache_data(show_spinner=False)
-def cached_pcoa(
-    data: pd.DataFrame, metric: str, transform: str | None, n_components: int
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    return pcoa_with_distance(data, metric, transform, n_components)
-
-
-@st.cache_data(show_spinner=False)
-def cached_pca(
-    data: pd.DataFrame, transform: str, n_components: int
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
-    return pca_result(data, transform, n_components)
-
-
 def _sample_id_column(data: pd.DataFrame) -> pd.DataFrame:
     """Keep sample_id as a normal column, never both index and column."""
     result = data.copy()
@@ -79,15 +60,11 @@ def _sample_id_column(data: pd.DataFrame) -> pd.DataFrame:
 
 
 def _load_metadata(dataset: dict) -> pd.DataFrame:
-    metadata = load_dataset_role(
-        dataset["dataset_path"], dataset["files"], "sample_metadata"
-    ).copy()
+    metadata = load_dataset_role(dataset, "sample_metadata")
     if metadata.empty or "sample_id" not in metadata:
         return pd.DataFrame(columns=["sample_id"])
 
-    clinical = load_dataset_role(
-        dataset["dataset_path"], dataset["files"], "clinical_metadata"
-    )
+    clinical = load_dataset_role(dataset, "clinical_metadata")
     if not clinical.empty and "sample_id" in clinical:
         extra = [
             column
@@ -107,6 +84,7 @@ def _load_metadata(dataset: dict) -> pd.DataFrame:
 def _selected_metadata(dataset: dict, metadata: pd.DataFrame) -> pd.DataFrame:
     selected_dataset_id = st.session_state.get("selected_dataset_id")
     selected_sample_ids = st.session_state.get("selected_sample_ids")
+    # Apply the shared cohort only to the dataset it came from.
     if (
         selected_sample_ids
         and selected_dataset_id == dataset.get("dataset_id")
@@ -189,6 +167,7 @@ def _aggregate_taxonomy(
         return abundance
     if level not in taxonomy or "feature_id" not in taxonomy:
         return abundance
+    # Keep unclassified features in the sample totals under a common label.
     annotated = abundance.merge(
         taxonomy[["feature_id", level]], on="feature_id", how="left"
     )
@@ -242,8 +221,8 @@ dataset_id = dataset["dataset_id"]
 project_id = dataset.get("project_id", "")
 sequencing_role = sequencing_role_selector(dataset, "micro_sequencing_role")
 metadata = _load_metadata(dataset)
-micro = load_dataset_matrix(dataset["dataset_path"], dataset["files"], sequencing_role)
-taxonomy = load_dataset_role(dataset["dataset_path"], dataset["files"], "taxonomy")
+micro = load_dataset_matrix(dataset, sequencing_role)
+taxonomy = load_dataset_role(dataset, "taxonomy")
 selected_metadata = _selected_metadata(dataset, metadata)
 selected_metadata = _sample_id_column(selected_metadata)
 selected_ids = (
@@ -308,9 +287,11 @@ with overview_tab:
         {"Field": "Data layer", "Value": sequencing_role},
         {
             "Field": "Taxonomy / feature annotation",
-            "Value": ", ".join(_display_label(level) for level in taxonomy_fields)
-            if taxonomy_fields
-            else "Not available",
+            "Value": (
+                ", ".join(_display_label(level) for level in taxonomy_fields)
+                if taxonomy_fields
+                else "Not available"
+            ),
         },
         {
             "Field": "Metadata fields available for ordination annotation",
@@ -324,7 +305,7 @@ with preprocessing_tab:
 
 with alpha_tab:
     st.caption(ANALYSIS_DESCRIPTIONS["Alpha diversity"])
-    alpha = _sample_id_column(cached_alpha(micro)).merge(
+    alpha = _sample_id_column(alpha_diversity(micro)).merge(
         _sample_id_column(selected_metadata), on="sample_id", how="left"
     )
     group_default = _default_group(metadata_fields)
@@ -546,7 +527,7 @@ with beta_tab:
             "Hellinger": "hellinger",
         }
         n_components = min(10, max(1, transformed.sample_id.nunique() - 1))
-        scores, loadings, explained, component_names = cached_pca(
+        scores, loadings, explained, component_names = pca_result(
             transformed, transform_map[transform], n_components
         )
         scores = _sample_id_column(scores)
@@ -563,10 +544,12 @@ with beta_tab:
         plot_data = _sample_id_column(scores).merge(
             _sample_id_column(selected_metadata), on="sample_id", how="left"
         )
-        available_count, plot_total, availability_text = ordination_metadata_availability(
-            plot_data,
-            selected_metadata,
-            color_field,
+        available_count, plot_total, availability_text = (
+            ordination_metadata_availability(
+                plot_data,
+                selected_metadata,
+                color_field,
+            )
         )
         missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         figure = ordination_scatter_figure(
@@ -666,7 +649,7 @@ with beta_tab:
     else:
         transform = None
         n_components = min(10, max(1, transformed.sample_id.nunique() - 1))
-        scores, distance = cached_pcoa(
+        scores, distance = pcoa_with_distance(
             transformed, distance_labels[distance_label], transform, n_components
         )
         scores = _sample_id_column(scores)
@@ -687,10 +670,12 @@ with beta_tab:
         plot_data = _sample_id_column(scores).merge(
             _sample_id_column(selected_metadata), on="sample_id", how="left"
         )
-        available_count, plot_total, availability_text = ordination_metadata_availability(
-            plot_data,
-            selected_metadata,
-            color_field,
+        available_count, plot_total, availability_text = (
+            ordination_metadata_availability(
+                plot_data,
+                selected_metadata,
+                color_field,
+            )
         )
         missing_caption = ordination_missing_metadata_caption(plot_data, color_field)
         figure = ordination_scatter_figure(
@@ -757,7 +742,9 @@ with beta_tab:
 with composition_tab:
     st.caption(ANALYSIS_DESCRIPTIONS["Taxonomic composition"])
     if not taxonomy_fields:
-        st.info("Taxonomy annotation is unavailable; showing feature-level composition.")
+        st.info(
+            "Taxonomy annotation is unavailable; showing feature-level composition."
+        )
 
     composition_levels = taxonomy_fields or ["Feature / ASV"]
     controls = st.columns(3)

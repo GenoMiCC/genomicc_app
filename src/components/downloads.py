@@ -1,9 +1,15 @@
 """Consistent compact Streamlit download controls."""
 
 from __future__ import annotations
+
+from base64 import b64encode
+from contextlib import nullcontext
+from html import escape
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 from src.services.exports import (
     dataframe_csv,
     export_filename,
@@ -13,6 +19,42 @@ from src.services.exports import (
     preferred_figure_export,
 )
 from src.visualization.network_plots import graphml_bytes
+
+
+def _is_session_upload(dataset_id: str) -> bool:
+    return dataset_id.startswith("temporary_") or dataset_id == "current_upload"
+
+
+def download_button(
+    container,
+    dataset_id: str,
+    label: str,
+    data: bytes,
+    file_name: str,
+    mime: str,
+    *,
+    key: str,
+    use_container_width: bool = False,
+) -> None:
+    if not _is_session_upload(dataset_id):
+        container.download_button(
+            label, data, file_name, mime, key=key, use_container_width=use_container_width
+        )
+        return
+
+    # Deliver sensitive exports to this browser without a shared media URL.
+    payload = b64encode(data).decode("ascii")
+    width = "width:100%;box-sizing:border-box;" if use_container_width else ""
+    with (nullcontext() if container is st else container):
+        components.html(
+            '<div style="font-family:system-ui;margin:0">'
+            f'<a download="{escape(file_name)}" '
+            f'href="data:{escape(mime)};base64,{payload}" '
+            f'style="{width}display:inline-block;padding:8px 12px;border-radius:8px;'
+            'background:#e0f2fe;border:1px solid #bae6fd;color:#075985;'
+            f'text-align:center;text-decoration:none;font-size:14px">{escape(label)}</a></div>',
+            height=52,
+        )
 
 
 def download_results(
@@ -51,7 +93,7 @@ def download_results(
                 "parameters",
             )
         )
-    if figure is not None:
+    if figure is not None and not _is_session_upload(dataset_id):
         static = figure_static(
             figure,
             format_name,
@@ -76,7 +118,9 @@ def download_results(
     if primary:
         cols = st.columns(len(primary))
         for column, (label, data, name, mime, suffix) in zip(cols, primary):
-            column.download_button(label, data, name, mime, key=f"{key}_{suffix}")
+            download_button(
+                column, dataset_id, label, data, name, mime, key=f"{key}_{suffix}"
+            )
 
     additional = []
     if matrix is not None:
@@ -93,8 +137,14 @@ def download_results(
         st.caption("Additional outputs")
         cols = st.columns(min(4, len(additional)))
         for i, (label, data, name) in enumerate(additional):
-            cols[i % len(cols)].download_button(
-                label, data, name, "text/csv", key=f"{key}_{name}"
+            download_button(
+                cols[i % len(cols)],
+                dataset_id,
+                label,
+                data,
+                name,
+                "text/csv",
+                key=f"{key}_{name}",
             )
 
 
@@ -118,21 +168,27 @@ def download_network(
         key=key,
     )
     cols = st.columns(3)
-    cols[0].download_button(
+    download_button(
+        cols[0],
+        dataset_id,
         "Node table",
         dataframe_csv(nodes),
         export_filename(dataset_id, analysis, f"{selection}_nodes", "csv"),
         "text/csv",
         key=f"{key}_nodes",
     )
-    cols[1].download_button(
+    download_button(
+        cols[1],
+        dataset_id,
         "Edge table",
         dataframe_csv(edges),
         export_filename(dataset_id, analysis, f"{selection}_edges", "csv"),
         "text/csv",
         key=f"{key}_edges",
     )
-    cols[2].download_button(
+    download_button(
+        cols[2],
+        dataset_id,
         "GraphML",
         graphml_bytes(nodes, edges),
         export_filename(dataset_id, analysis, selection, "graphml"),

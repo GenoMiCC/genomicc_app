@@ -38,6 +38,7 @@ HEATMAP_PALETTE_MAP = {
 def load_workspace_dataset() -> dict | None:
     workspace = st.session_state.get("upload_workspace") or {}
     report = workspace.get("validation") or {}
+    # A registered active upload is loaded through the temporary catalogue.
     if report.get("valid") and st.session_state.get("active_temporary_dataset_id"):
         return None
     tables = report.get("tables") or {}
@@ -60,9 +61,7 @@ def load_temporary_datasets() -> list[dict]:
         files = record.get("files", {})
         if "microbe_metabolite" not in files:
             continue
-        measurements = load_dataset_role(
-            record["dataset_path"], files, "microbe_metabolite"
-        )
+        measurements = load_dataset_role(record, "microbe_metabolite")
         if measurements.empty:
             continue
         datasets.append(
@@ -70,9 +69,7 @@ def load_temporary_datasets() -> list[dict]:
                 "dataset_id": record["dataset_id"],
                 "dataset_name": record.get("dataset_name", record["dataset_id"]),
                 "measurements": measurements,
-                "metadata": load_dataset_role(
-                    record["dataset_path"], files, "strain_metadata"
-                ),
+                "metadata": load_dataset_role(record, "strain_metadata"),
                 "is_temporary": record.get("is_temporary", False),
             }
         )
@@ -107,7 +104,9 @@ def clean_measurements(data: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
-def connected_metadata(measurements: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataFrame:
+def connected_metadata(
+    measurements: pd.DataFrame, metadata: pd.DataFrame
+) -> pd.DataFrame:
     if metadata.empty or "connection_id" not in metadata:
         result = measurements.copy()
         result["strain_display"] = result["species_or_strain"]
@@ -150,9 +149,7 @@ def cohort_text(data: pd.DataFrame) -> str:
     )
 
 
-def aggregate_measurements(
-    data: pd.DataFrame, method: str = "Mean"
-) -> pd.DataFrame:
+def aggregate_measurements(data: pd.DataFrame, method: str = "Mean") -> pd.DataFrame:
     summary = (
         data.dropna(subset=["measurement_value"])
         .groupby(["metabolite", "strain_display"], as_index=False)
@@ -189,9 +186,13 @@ def limit_categories(
     return data.copy()
 
 
-def sort_categories(data: pd.DataFrame, category_col: str, value_col: str, sort: str) -> list[str]:
+def sort_categories(
+    data: pd.DataFrame, category_col: str, value_col: str, sort: str
+) -> list[str]:
     if sort == "Measurement ascending":
-        return data.groupby(category_col)[value_col].median().sort_values().index.tolist()
+        return (
+            data.groupby(category_col)[value_col].median().sort_values().index.tolist()
+        )
     if sort == "Measurement descending":
         return (
             data.groupby(category_col)[value_col]
@@ -221,6 +222,7 @@ def transformed_matrix(matrix: pd.DataFrame, view: str) -> pd.DataFrame:
 
 
 def clustering_input(matrix: pd.DataFrame, axis: int) -> tuple[np.ndarray, list[str]]:
+    # Fill gaps in the clustering input while preserving the display matrix.
     working = matrix.copy()
     fill_value = working.stack().median()
     if pd.isna(fill_value):
@@ -231,7 +233,9 @@ def clustering_input(matrix: pd.DataFrame, axis: int) -> tuple[np.ndarray, list[
     return values, labels
 
 
-def clustered_order(matrix: pd.DataFrame, axis: int) -> tuple[list[str], np.ndarray | None]:
+def clustered_order(
+    matrix: pd.DataFrame, axis: int
+) -> tuple[list[str], np.ndarray | None]:
     if matrix.shape[axis] <= 1:
         labels = matrix.index.tolist() if axis == 0 else matrix.columns.tolist()
         return labels, None
@@ -243,7 +247,9 @@ def clustered_order(matrix: pd.DataFrame, axis: int) -> tuple[list[str], np.ndar
         return labels, None
 
 
-def dendrogram_segments(tree: np.ndarray | None) -> tuple[list[list[float]], list[list[float]]]:
+def dendrogram_segments(
+    tree: np.ndarray | None,
+) -> tuple[list[list[float]], list[list[float]]]:
     if tree is None:
         return [], []
     try:
@@ -261,8 +267,16 @@ def clustered_heatmap_figure(
     cluster_strains: bool,
     cluster_metabolites: bool,
 ) -> go.Figure:
-    row_order, row_tree = clustered_order(matrix, axis=0) if cluster_metabolites else (matrix.index.tolist(), None)
-    col_order, col_tree = clustered_order(matrix, axis=1) if cluster_strains else (matrix.columns.tolist(), None)
+    row_order, row_tree = (
+        clustered_order(matrix, axis=0)
+        if cluster_metabolites
+        else (matrix.index.tolist(), None)
+    )
+    col_order, col_tree = (
+        clustered_order(matrix, axis=1)
+        if cluster_strains
+        else (matrix.columns.tolist(), None)
+    )
     ordered = matrix.loc[row_order, col_order]
 
     has_top = cluster_strains and col_tree is not None
@@ -297,7 +311,10 @@ def clustered_heatmap_figure(
             column_widths=[0.18, 0.82],
             horizontal_spacing=0.01,
             vertical_spacing=0.01,
-            specs=[[None, {"type": "scatter"}], [{"type": "scatter"}, {"type": "heatmap"}]],
+            specs=[
+                [None, {"type": "scatter"}],
+                [{"type": "scatter"}, {"type": "heatmap"}],
+            ],
         )
         heatmap_position = (2, 2)
         top_position = (1, 2)
@@ -329,7 +346,14 @@ def clustered_heatmap_figure(
         icoord, dcoord = dendrogram_segments(col_tree)
         for x, y in zip(icoord, dcoord):
             fig.add_trace(
-                go.Scatter(x=x, y=y, mode="lines", line=dict(color="#475569", width=1), showlegend=False, hoverinfo="skip"),
+                go.Scatter(
+                    x=x,
+                    y=y,
+                    mode="lines",
+                    line=dict(color="#475569", width=1),
+                    showlegend=False,
+                    hoverinfo="skip",
+                ),
                 row=top_position[0],
                 col=top_position[1],
             )
@@ -340,11 +364,23 @@ def clustered_heatmap_figure(
         icoord, dcoord = dendrogram_segments(row_tree)
         for y, x in zip(icoord, dcoord):
             fig.add_trace(
-                go.Scatter(x=x, y=y, mode="lines", line=dict(color="#475569", width=1), showlegend=False, hoverinfo="skip"),
+                go.Scatter(
+                    x=x,
+                    y=y,
+                    mode="lines",
+                    line=dict(color="#475569", width=1),
+                    showlegend=False,
+                    hoverinfo="skip",
+                ),
                 row=left_position[0],
                 col=left_position[1],
             )
-        fig.update_xaxes(visible=False, autorange="reversed", row=left_position[0], col=left_position[1])
+        fig.update_xaxes(
+            visible=False,
+            autorange="reversed",
+            row=left_position[0],
+            col=left_position[1],
+        )
         fig.update_yaxes(visible=False, row=left_position[0], col=left_position[1])
 
     fig.add_trace(heatmap, row=heatmap_position[0], col=heatmap_position[1])
@@ -391,18 +427,30 @@ def qc_heatmap_figure(
     palette: str,
 ) -> go.Figure:
     matrix = qc.pivot(index="metabolite", columns="strain_display", values=metric_col)
-    hover = qc.pivot(index="metabolite", columns="strain_display", values="replicate_values").reindex(index=matrix.index, columns=matrix.columns)
-    mean = qc.pivot(index="metabolite", columns="strain_display", values="mean").reindex(index=matrix.index, columns=matrix.columns)
-    sd = qc.pivot(index="metabolite", columns="strain_display", values="sd").reindex(index=matrix.index, columns=matrix.columns)
-    cv = qc.pivot(index="metabolite", columns="strain_display", values="cv_percent").reindex(index=matrix.index, columns=matrix.columns)
-    custom = np.stack([hover.to_numpy(), mean.to_numpy(), sd.to_numpy(), cv.to_numpy()], axis=-1)
+    hover = qc.pivot(
+        index="metabolite", columns="strain_display", values="replicate_values"
+    ).reindex(index=matrix.index, columns=matrix.columns)
+    mean = qc.pivot(
+        index="metabolite", columns="strain_display", values="mean"
+    ).reindex(index=matrix.index, columns=matrix.columns)
+    sd = qc.pivot(index="metabolite", columns="strain_display", values="sd").reindex(
+        index=matrix.index, columns=matrix.columns
+    )
+    cv = qc.pivot(
+        index="metabolite", columns="strain_display", values="cv_percent"
+    ).reindex(index=matrix.index, columns=matrix.columns)
+    custom = np.stack(
+        [hover.to_numpy(), mean.to_numpy(), sd.to_numpy(), cv.to_numpy()], axis=-1
+    )
     fig = go.Figure(
         go.Heatmap(
             z=matrix.to_numpy(),
             x=matrix.columns,
             y=matrix.index,
             colorscale=palette,
-            colorbar=dict(title=f"Lower variability <- {metric_label} -> Higher variability"),
+            colorbar=dict(
+                title=f"Lower variability <- {metric_label} -> Higher variability"
+            ),
             customdata=custom,
             hovertemplate=(
                 "Metabolite: %{y}<br>Strain: %{x}<br>"
@@ -477,6 +525,7 @@ metadata_columns = [
     for column in data.columns
     if column not in CANONICAL_COLUMNS and column != "strain_display"
 ]
+# Filter once per connection ID, then apply that selection to all replicates.
 filter_metadata = data[["connection_id", *metadata_columns]].drop_duplicates(
     "connection_id"
 )
@@ -530,7 +579,11 @@ with tab1:
         )
     elif strain_mode == "Top N":
         top_n = c4.number_input(
-            "Top N", min_value=1, max_value=max(1, len(strains)), value=min(20, len(strains)), key="mm_t1_topn"
+            "Top N",
+            min_value=1,
+            max_value=max(1, len(strains)),
+            value=min(20, len(strains)),
+            key="mm_t1_topn",
         )
 
     plot_data = valid_measurements[valid_measurements["metabolite"] == metabolite]
@@ -550,7 +603,10 @@ with tab1:
         points="all",
         category_orders={"strain_display": order},
         hover_data=["replicate", "sample_name", "connection_id"],
-        labels={"strain_display": "Strain/species", "measurement_value": "Measurement value"},
+        labels={
+            "strain_display": "Strain/species",
+            "measurement_value": "Measurement value",
+        },
     )
     fig.update_layout(height=520, margin=dict(l=8, r=8, t=24, b=120), showlegend=False)
     fig.update_xaxes(tickangle=45)
@@ -561,7 +617,11 @@ with tab1:
         metabolite,
         plot_data,
         "mm_t1_download",
-        parameters={"filters": active_filters, "sort": sort, "strain_mode": strain_mode},
+        parameters={
+            "filters": active_filters,
+            "sort": sort,
+            "strain_mode": strain_mode,
+        },
     )
 
 with tab2:
@@ -586,7 +646,11 @@ with tab2:
         )
     elif metabolite_mode == "Top N":
         top_n = c4.number_input(
-            "Top N", min_value=1, max_value=max(1, len(metabolites)), value=min(20, len(metabolites)), key="mm_t2_topn"
+            "Top N",
+            min_value=1,
+            max_value=max(1, len(metabolites)),
+            value=min(20, len(metabolites)),
+            key="mm_t2_topn",
         )
 
     plot_data = valid_measurements[valid_measurements["strain_display"] == strain]
@@ -621,7 +685,11 @@ with tab2:
         strain,
         plot_data,
         "mm_t2_download",
-        parameters={"filters": active_filters, "sort": sort, "metabolite_mode": metabolite_mode},
+        parameters={
+            "filters": active_filters,
+            "sort": sort,
+            "metabolite_mode": metabolite_mode,
+        },
     )
 
 with tab3:
@@ -631,18 +699,24 @@ with tab3:
         ["Raw", "Log-transformed", "Metabolite-wise scaled (z-score)"],
         key="mm_t3_view",
     )
-    cluster_strains = c2.checkbox("Cluster strains", value=False, key="mm_t3_cluster_strains")
+    cluster_strains = c2.checkbox(
+        "Cluster strains", value=False, key="mm_t3_cluster_strains"
+    )
     cluster_metabolites = c3.checkbox(
         "Cluster metabolites", value=False, key="mm_t3_cluster_metabolites"
     )
-    default_palette = "RdBu" if view == "Metabolite-wise scaled (z-score)" else "Viridis"
+    default_palette = (
+        "RdBu" if view == "Metabolite-wise scaled (z-score)" else "Viridis"
+    )
     palette = c4.selectbox(
         "Color palette",
         HEATMAP_PALETTE_OPTIONS,
         index=HEATMAP_PALETTE_OPTIONS.index(default_palette),
         key=f"mm_t3_palette_{view}",
     )
-    with st.expander("How are heatmap values and clustering calculated?", expanded=False):
+    with st.expander(
+        "How are heatmap values and clustering calculated?", expanded=False
+    ):
         st.write(
             "**Raw:** measured concentration/intensity in the original scale. "
             "**Log-transformed:** log10(value + 1) for positive measurements, useful "

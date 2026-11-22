@@ -25,9 +25,9 @@ from src.visualization.cross_dataset import (
     per_dataset_feature_figure,
 )
 
-
 st.title("Cross-Dataset Overview")
 
+# Include session uploads alongside registered repository datasets.
 catalogue = discover_datasets()
 temporary_catalogue = pd.DataFrame(st.session_state.get("temporary_datasets", []))
 if not temporary_catalogue.empty:
@@ -36,10 +36,14 @@ records = catalogue.to_dict("records") if not catalogue.empty else []
 
 feature_types = available_feature_types(records)
 if not feature_types:
-    st.info("No registered or temporary datasets with feature-level tables are available.")
+    st.info(
+        "No registered or temporary datasets with feature-level tables are available."
+    )
     st.stop()
 
-default_feature_type_index = feature_types.index("Gene") if "Gene" in feature_types else 0
+default_feature_type_index = (
+    feature_types.index("Gene") if "Gene" in feature_types else 0
+)
 feature_type = st.selectbox(
     "Feature type",
     feature_types,
@@ -64,7 +68,9 @@ selected_index = st.selectbox(
     key=f"cross_feature_{feature_type}",
 )
 selected_feature = features.at[selected_index, "feature_label"]
-measurements = prepare_cross_dataset_measurements(records, feature_type, selected_feature)
+measurements = prepare_cross_dataset_measurements(
+    records, feature_type, selected_feature
+)
 
 if measurements.empty:
     st.warning("The selected feature was not found in any readable dataset.")
@@ -141,12 +147,15 @@ with st.expander("Feature occurrence details", expanded=False):
 
 show_combined = st.checkbox("Show projects together", key="cross_show_combined")
 if show_combined:
+    # Compare raw values only when their measurement definitions agree.
     comparable = measurement_units_are_comparable(measurements)
     if comparable:
         label = measurements["measurement_label"].dropna().astype(str).iloc[0]
         units = sorted(measurements["unit"].dropna().astype(str).unique())
         y_label = f"{label} ({units[0]})" if units else label
-        st.caption("Combined raw values are shown because role, measurement label, and unit match.")
+        st.caption(
+            "Combined raw values are shown because role, measurement label, and unit match."
+        )
         combined = measurements.copy()
         y_col = "value"
     else:

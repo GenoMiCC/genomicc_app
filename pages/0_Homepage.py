@@ -1,5 +1,7 @@
 import logging
+
 import streamlit as st
+
 from src.config import PROJECT_NAME
 
 logging.basicConfig(level=logging.INFO)

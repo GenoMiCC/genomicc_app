@@ -1,6 +1,7 @@
 """In-memory scientific export helpers independent of Streamlit."""
 
 from __future__ import annotations
+from csv import QUOTE_NONNUMERIC
 from io import BytesIO
 import json, re
 from typing import Any
@@ -44,12 +45,40 @@ def build_analysis_metadata(
     }
 
 
+def _spreadsheet_text(value: Any) -> Any:
+    if isinstance(value, str):
+        leading = value.lstrip().lstrip("\ufeff").lstrip()
+        if value.startswith(("\t", "\r", "\n", "\x00")) or leading.startswith(
+            ("=", "+", "-", "@", "＝", "＋", "－", "＠", "\x00")
+        ):
+            return "'" + value
+    return value
+
+
+def _spreadsheet_csv(data: pd.DataFrame, *, index: bool) -> bytes:
+    safe = data.rename(
+        index=_spreadsheet_text if index else None,
+        columns=_spreadsheet_text,
+        copy=False,
+    ).rename_axis(columns=_spreadsheet_text, copy=False)
+    if index:
+        safe = safe.rename_axis(index=_spreadsheet_text, copy=False)
+
+    for position, dtype in enumerate(data.dtypes):
+        if pd.api.types.is_string_dtype(dtype) or isinstance(dtype, pd.CategoricalDtype):
+            safe.isetitem(position, data.iloc[:, position].map(_spreadsheet_text))
+
+    return safe.to_csv(index=index, quoting=QUOTE_NONNUMERIC, lineterminator="\r\n").encode(
+        "utf-8"
+    )
+
+
 def dataframe_csv(data: pd.DataFrame) -> bytes:
-    return data.to_csv(index=False).encode("utf-8")
+    return _spreadsheet_csv(data, index=False)
 
 
 def matrix_csv(data: pd.DataFrame) -> bytes:
-    return data.to_csv(index=True).encode("utf-8")
+    return _spreadsheet_csv(data, index=True)
 
 
 def metadata_yaml(data: dict[str, Any]) -> bytes:

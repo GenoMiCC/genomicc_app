@@ -139,9 +139,6 @@ def test_temporary_dataset_registration_is_duplicate_safe():
     }
     signature = temporary_dataset_signature(
         dataset_name="Upload",
-        project_id="P9",
-        producing_group="",
-        description="",
         dataset_type="multi_omics",
         filenames=filenames,
         validated=validated,
@@ -152,22 +149,16 @@ def test_temporary_dataset_registration_is_duplicate_safe():
         signatures={},
         signature=signature,
         dataset_name="Upload",
-        project_id="P9",
-        producing_group="",
-        description="",
-        dataset_type="multi_omics",
         validated=validated,
+        filenames=filenames,
     )
     registry, signatures, second, duplicate_created = register_temporary_dataset(
         registry=registry,
         signatures=signatures,
         signature=signature,
         dataset_name="Upload",
-        project_id="P9",
-        producing_group="",
-        description="",
-        dataset_type="multi_omics",
         validated=validated,
+        filenames=filenames,
     )
 
     assert created is True
@@ -175,6 +166,8 @@ def test_temporary_dataset_registration_is_duplicate_safe():
     assert first["dataset_id"] == second["dataset_id"]
     assert len(registry) == 1
     assert registry[0]["source"] == "temporary/uploaded"
+    assert registry[0]["project_id"] == "P9"
+    assert registry[0]["files"] == filenames
 
 
 def test_dataset_catalog_helpers_include_temporary_file_records():
@@ -184,10 +177,6 @@ def test_dataset_catalog_helpers_include_temporary_file_records():
         signatures={},
         signature="example-signature",
         dataset_name="Upload",
-        project_id="P9",
-        producing_group="",
-        description="",
-        dataset_type="multi_omics",
         validated=validated,
     )
 
