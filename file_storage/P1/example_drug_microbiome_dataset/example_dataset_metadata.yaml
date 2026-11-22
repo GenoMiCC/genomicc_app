@@ -13,8 +13,8 @@ description: Synthetic longitudinal example dataset demonstrating microbiome and
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
-  microbiome: example_microbiome_abundance.parquet
+  microbiome: example_microbiome_abundance.tsv
   taxonomy: example_taxonomy.csv
-  metabolomics: example_metabolomics_abundance.parquet
+  metabolomics: example_metabolomics_abundance.tsv
   metabolite_annotations: example_metabolite_annotations.csv
   clinical_metadata: example_clinical_metadata.csv

@@ -14,7 +14,7 @@ description: Synthetic example dataset demonstrating rnaseq, riboseq, proteomics
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
-  rnaseq: example_rnaseq_abundance.parquet
-  riboseq: example_riboseq_abundance.parquet
-  proteomics: example_proteomics_abundance.parquet
+  rnaseq: example_rnaseq_abundance.tsv
+  riboseq: example_riboseq_abundance.tsv
+  proteomics: example_proteomics_abundance.tsv
   clinical_metadata: example_clinical_metadata.csv

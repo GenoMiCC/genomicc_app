@@ -954,7 +954,7 @@ para(
 
 def infer_purpose(name):
     s = name.replace("example_", "").replace("_", " ")
-    s = re.sub(r"\.(csv|parquet|ya?ml)$", "", s)
+    s = re.sub(r"\.(csv|tsv|parquet|ya?ml)$", "", s)
     return s.capitalize()
 
 
@@ -1011,9 +1011,9 @@ tree = """file_storage/
 ├── P1/example_drug_microbiome_dataset/
 │   ├── example_dataset_metadata.yaml
 │   ├── example_sample_metadata.csv
-│   ├── example_microbiome_abundance.parquet
+│   ├── example_microbiome_abundance.tsv
 │   ├── example_taxonomy.csv
-│   ├── example_metabolomics_abundance.parquet
+│   ├── example_metabolomics_abundance.tsv
 │   ├── example_metabolite_annotations.csv
 │   ├── example_drug_metadata.csv; example_single_strain_response.csv
 │   ├── example_candidate_genes.csv; example_validation_evidence.csv

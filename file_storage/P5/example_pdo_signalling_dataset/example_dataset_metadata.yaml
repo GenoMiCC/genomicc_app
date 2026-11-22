@@ -13,6 +13,6 @@ description: Synthetic example dataset demonstrating transcriptomics, phenotype,
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
-  transcriptomics: example_transcriptomics_abundance.parquet
+  transcriptomics: example_transcriptomics_abundance.tsv
   phenotype: example_phenotype.csv
   treatment_response: example_treatment_response.csv

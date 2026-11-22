@@ -39,7 +39,13 @@ if not feature_types:
     st.info("No registered or temporary datasets with feature-level tables are available.")
     st.stop()
 
-feature_type = st.selectbox("Feature type", feature_types, key="cross_feature_type")
+default_feature_type_index = feature_types.index("Gene") if "Gene" in feature_types else 0
+feature_type = st.selectbox(
+    "Feature type",
+    feature_types,
+    index=default_feature_type_index,
+    key="cross_feature_type",
+)
 features = collect_available_features(records, feature_type)
 if features.empty:
     st.info(f"No {feature_type.lower()} features were found in compatible datasets.")

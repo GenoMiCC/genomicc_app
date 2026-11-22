@@ -45,24 +45,25 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-On first launch the deterministic example-data generator creates 232 samples (4 donors × 29 drugs × matched DMSO controls), 40 taxa, 300 metabolite features, and 1,160 strain–drug measurements for P1, plus small discoverable examples for P2–P8. To regenerate explicitly:
+The repository includes example datasets for P1–P8. To regenerate the demo files:
 
 ```bash
 python -m src.data.demo_data
 ```
 
-Run tests with `pytest -q`.
+Run tests with `python -m pytest -q`.
 
 ## Architecture
 
 ```text
 .
 ├── app.py
-├── pages/                 # six thin Streamlit page controllers
+├── pages/                 # Streamlit pages registered in app.py
 ├── src/
 │   ├── analysis/          # pure analytical and validation functions
 │   ├── components/        # filters, metrics, future-module cards
-│   ├── data/              # schema, generator, cached loaders, DuckDB queries
+│   ├── data/              # data access, validation, and preparation commands
+│   ├── services/          # result serialization and exports
 │   ├── visualization/     # reusable Plotly figure builders
 │   └── config.py
 ├── file_storage/
@@ -71,17 +72,18 @@ Run tests with `pytest -q`.
 ├── data/example/          # six-sample linked upload examples
 ├── metadata/
 │   └── example_projects.csv
-├── templates/             # downloadable example schema files
-└── tests/
+└── tests/                 # automated checks run by pytest
 ```
+
+See the [source guide](src/README.md) for folder contents and the [test guide](tests/README.md) for test commands.
 
 Files beginning with `example_` contain synthetic demonstration data and should be replaced with real project data when available.
 
-Each dataset has one small YAML file that maps semantic roles such as `sample_metadata`, `microbiome`, and `taxonomy` to filenames. Discovery scans only direct dataset folders under each project and builds a cached in-memory catalogue; there is no database registry. Wide Parquet files store `sample_id + features`, while DuckDB can filter and reshape the analytical P1 tables before browser display.
+Each dataset has one small YAML file that maps semantic roles such as `sample_metadata`, `microbiome`, and `taxonomy` to filenames. Discovery scans only direct dataset folders under each project and builds a cached in-memory catalogue; there is no database registry. The bundled omics matrices under `file_storage/` are wide TSV files with `sample_id` followed by feature columns. DuckDB can filter and reshape the analytical P1 tables before browser display.
 
 ## Adding or replacing consortium datasets
 
-The current example is `file_storage/P1/example_drug_microbiome_dataset/`. A future real dataset should be placed at a path such as `file_storage/P1/drug_microbiome_dataset/`, use `dataset_metadata.yaml`, and can use ordinary filenames such as `sample_metadata.csv` and `microbiome_abundance.parquet`. File roles—not filename prefixes—are read from YAML. The `example_` prefix identifies only distributed synthetic data.
+The current example is `file_storage/P1/example_drug_microbiome_dataset/`. A future real dataset should be placed at a path such as `file_storage/P1/drug_microbiome_dataset/`, use `dataset_metadata.yaml`, and can use ordinary filenames such as `sample_metadata.csv` and `microbiome_abundance.tsv`. The YAML file defines the role of each file. The `example_` prefix identifies only distributed synthetic data.
 
 Only `sample_id` and `project_id` are required in sample metadata. Other columns are added when biologically relevant. Omics matrices use a wide `sample_id + features` layout. The bundled `data/example/` upload set contains six linked samples—three DMSO controls and three paired treatments—and eight features in each amplicon, WGS, metabolomics, and proteomics table.
 

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts.prepare_genomicc_microbiome_upload import prepare_tables
+from src.data.prepare_genomicc_microbiome_upload import prepare_tables
 
 
 def write_tsv(path: Path, data: pd.DataFrame) -> Path:

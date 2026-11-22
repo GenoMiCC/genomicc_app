@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 from src.analysis.diversity import alpha_diversity
-from other_pages.shared.src.analysis.drug_similarity import tanimoto_matrix
 from src.analysis.multiomics import feature_associations
 
 
@@ -16,14 +15,6 @@ def test_alpha_diversity_known_values():
     out = alpha_diversity(long).set_index("sample_id")
     assert np.isclose(out.loc["a", "Shannon"], np.log(2))
     assert out.loc["b", "Observed taxa"] == 1
-
-
-def test_tanimoto_is_symmetric_and_bounded():
-    fp = pd.DataFrame([[1, 0, 1], [1, 1, 0]], index=["a", "b"])
-    result = tanimoto_matrix(fp)
-    assert np.allclose(result, result.T)
-    assert np.allclose(np.diag(result), 1)
-    assert result.to_numpy().min() >= 0
 
 
 def test_feature_associations_align_samples():

@@ -6,6 +6,7 @@ import pandas as pd
 from src.config import METADATA_DIR
 from src.data.discovery import dataset_file, discover_datasets
 from src.data.schemas import validate_sample_metadata, validate_wide_abundance
+from src.data.table_schema import read_dataset_table
 
 
 def _p1() -> pd.Series:
@@ -20,7 +21,7 @@ def _read_role(role: str) -> pd.DataFrame:
     path = dataset_file(_p1(), role)
     if path is None or not path.exists():
         return pd.DataFrame()
-    return pd.read_parquet(path) if path.suffix == ".parquet" else pd.read_csv(path)
+    return read_dataset_table(path)
 
 
 def load_dataset_role(dataset_path: str, files: dict, role: str) -> pd.DataFrame:
@@ -30,11 +31,7 @@ def load_dataset_role(dataset_path: str, files: dict, role: str) -> pd.DataFrame
     path = Path(dataset_path) / filename
     if not path.exists():
         return pd.DataFrame()
-    return (
-        pd.read_parquet(path)
-        if path.suffix == ".parquet"
-        else pd.read_csv(path, sep="\t" if path.suffix == ".tsv" else ",")
-    )
+    return read_dataset_table(path)
 
 
 def load_dataset_matrix(dataset_path: str, files: dict, omics: str) -> pd.DataFrame:

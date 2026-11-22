@@ -12,4 +12,4 @@ is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
   spatial: example_spatial_features.csv
-  transcriptomics: example_transcriptomics_abundance.parquet
+  transcriptomics: example_transcriptomics_abundance.tsv

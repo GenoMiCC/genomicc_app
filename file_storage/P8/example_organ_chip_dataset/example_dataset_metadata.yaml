@@ -14,5 +14,5 @@ is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
   imaging: example_imaging_features.csv
-  microbiome: example_bacterial_abundance.parquet
+  microbiome: example_bacterial_abundance.tsv
   drug_response: example_drug_response.csv

@@ -1,3 +1,0 @@
-sample_id,project_id,donor_id,treatment,control_type,sample_type
-example_S001,P1,example_D01,DMSO,DMSO,stool
-example_S002,P1,example_D01,example_drug_01,,stool

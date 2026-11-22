@@ -14,7 +14,7 @@ description: Synthetic example dataset demonstrating metabolomics, immune_phenot
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
-  metabolomics: example_metabolomics_abundance.parquet
+  metabolomics: example_metabolomics_abundance.tsv
   metabolite_annotations: example_metabolite_annotations.csv
   immune_phenotype: example_immune_phenotype.csv
   clinical_metadata: example_clinical_metadata.csv

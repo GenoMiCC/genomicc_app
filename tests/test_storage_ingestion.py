@@ -1,7 +1,7 @@
 from pathlib import Path
 import pandas as pd
 import pytest
-from src.config import FILE_STORAGE_DIR
+from src.config import FILE_STORAGE_DIR, MICROBIOME_PATH
 from src.data.discovery import discover_datasets
 from src.data.ingestion import (
     PROCESSED_ONLY_MESSAGE,
@@ -28,7 +28,7 @@ def test_p1_compatibility_loaders():
     assert {"sample_id", "feature_id", "value"}.issubset(micro)
 
 
-def test_duckdb_queries_wide_parquet_as_tidy():
+def test_duckdb_queries_wide_tsv_as_tidy():
     pytest.importorskip("duckdb")
     from src.data.queries import query_measurements
 
@@ -36,7 +36,12 @@ def test_duckdb_queries_wide_parquet_as_tidy():
     result = query_measurements("microbiome", ids, 10, 0)
     assert len(result) == 10
     assert set(result.sample_id) <= set(ids)
-    assert result.feature_id.str.startswith("example_").all()
+    source = pd.read_csv(MICROBIOME_PATH, sep="\t", float_precision="round_trip")
+    expected = source.set_index("sample_id").stack()
+    actual = result.set_index(["sample_id", "feature_id"])["value"]
+    pd.testing.assert_series_equal(
+        actual, expected.reindex(actual.index), check_exact=True, check_names=False
+    )
 
 
 def test_uploaded_real_dataset_does_not_require_example_prefix():

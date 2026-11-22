@@ -14,7 +14,9 @@ def read_dataset_table(path: str | Path) -> pd.DataFrame:
     path = Path(path)
     if path.suffix == ".parquet":
         return pd.read_parquet(path)
-    return pd.read_csv(path, sep="\t" if path.suffix == ".tsv" else ",")
+    if path.suffix == ".tsv":
+        return pd.read_csv(path, sep="\t", float_precision="round_trip")
+    return pd.read_csv(path)
 
 
 def summarize_metadata_attributes(df: pd.DataFrame) -> pd.DataFrame:

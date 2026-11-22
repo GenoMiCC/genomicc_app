@@ -13,6 +13,9 @@ def query_measurements(
 ) -> pd.DataFrame:
     row = discover_datasets().query("project_id == 'P1'").iloc[0]
     path = dataset_file(row, omics)
+    table_source = "read_parquet(?)"
+    if path is not None and path.suffix == ".tsv":
+        table_source = "read_csv(?, delim = '\t', header = true, types = {'sample_id': 'VARCHAR'})"
     unit = "relative_abundance" if omics == "microbiome" else "intensity"
     omics_type = (
         "microbiome_16s" if omics == "microbiome" else "metabolomics_untargeted"
@@ -23,5 +26,14 @@ def query_measurements(
         where = "WHERE sample_id IN (" + ",".join("?" for _ in sample_ids) + ")"
         params.extend(sample_ids)
     params.extend([limit, offset])
-    sql = f"SELECT sample_id, feature_id, value, '{omics_type}' AS omics_type, '{unit}' AS unit, 'example' AS processing_version FROM (UNPIVOT read_parquet(?) ON COLUMNS(* EXCLUDE (sample_id)) INTO NAME feature_id VALUE value) {where} LIMIT ? OFFSET ?"
+    sql = f"""
+        SELECT sample_id, feature_id, value, '{omics_type}' AS omics_type,
+               '{unit}' AS unit, 'example' AS processing_version
+        FROM (
+            UNPIVOT {table_source} ON COLUMNS(* EXCLUDE (sample_id))
+            INTO NAME feature_id VALUE value
+        )
+        {where}
+        LIMIT ? OFFSET ?
+    """
     return duckdb_connection().execute(sql, params).df()

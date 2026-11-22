@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pandas as pd
 
-APP_ROOT = Path(__file__).resolve().parents[1]
+APP_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_ROOT = APP_ROOT.parent / "Genomicc"
 
 

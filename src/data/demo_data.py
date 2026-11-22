@@ -71,7 +71,7 @@ DATASET_SPECS = {
         ["tissue"],
         {
             "spatial": "example_spatial_features.csv",
-            "transcriptomics": "example_transcriptomics_abundance.parquet",
+            "transcriptomics": "example_transcriptomics_abundance.tsv",
         },
     ),
     "P3": (
@@ -80,7 +80,7 @@ DATASET_SPECS = {
         ["microbiome", "drug_screen", "metabolic_assay"],
         ["organoid"],
         {
-            "microbiome": "example_bacterial_abundance.parquet",
+            "microbiome": "example_bacterial_abundance.tsv",
             "drug_screen": "example_drug_screen.csv",
             "metabolic_assay": "example_metabolic_assay.csv",
         },
@@ -91,7 +91,7 @@ DATASET_SPECS = {
         ["metabolomics", "immune_phenotype"],
         ["blood", "tissue"],
         {
-            "metabolomics": "example_metabolomics_abundance.parquet",
+            "metabolomics": "example_metabolomics_abundance.tsv",
             "metabolite_annotations": "example_metabolite_annotations.csv",
             "immune_phenotype": "example_immune_phenotype.csv",
         },
@@ -102,7 +102,7 @@ DATASET_SPECS = {
         ["transcriptomics", "phenotype", "treatment_response"],
         ["organoid"],
         {
-            "transcriptomics": "example_transcriptomics_abundance.parquet",
+            "transcriptomics": "example_transcriptomics_abundance.tsv",
             "phenotype": "example_phenotype.csv",
             "treatment_response": "example_treatment_response.csv",
         },
@@ -113,9 +113,9 @@ DATASET_SPECS = {
         ["single_cell_transcriptomics", "epigenomics", "microbiome"],
         ["stool", "tissue"],
         {
-            "single_cell_transcriptomics": "example_single_cell_expression.parquet",
+            "single_cell_transcriptomics": "example_single_cell_expression.tsv",
             "epigenomics": "example_epigenomics_features.csv",
-            "microbiome": "example_microbiome_abundance.parquet",
+            "microbiome": "example_microbiome_abundance.tsv",
         },
     ),
     "P7": (
@@ -124,9 +124,9 @@ DATASET_SPECS = {
         ["rnaseq", "riboseq", "proteomics"],
         ["organoid", "tumour"],
         {
-            "rnaseq": "example_rnaseq_abundance.parquet",
-            "riboseq": "example_riboseq_abundance.parquet",
-            "proteomics": "example_proteomics_abundance.parquet",
+            "rnaseq": "example_rnaseq_abundance.tsv",
+            "riboseq": "example_riboseq_abundance.tsv",
+            "proteomics": "example_proteomics_abundance.tsv",
         },
     ),
     "P8": (
@@ -136,7 +136,7 @@ DATASET_SPECS = {
         ["organ-on-chip"],
         {
             "imaging": "example_imaging_features.csv",
-            "microbiome": "example_bacterial_abundance.parquet",
+            "microbiome": "example_bacterial_abundance.tsv",
             "drug_response": "example_drug_response.csv",
         },
     ),
@@ -148,10 +148,7 @@ def _yaml(path: Path, data: dict) -> None:
 
 
 def _write_table(path: Path, frame: pd.DataFrame) -> None:
-    if path.suffix == ".parquet":
-        frame.to_parquet(path, index=False)
-    else:
-        frame.to_csv(path, index=False)
+    frame.to_csv(path, sep="\t" if path.suffix == ".tsv" else ",", index=False)
 
 
 def _p1(rng: np.random.Generator) -> None:
@@ -383,11 +380,15 @@ def _p1(rng: np.random.Generator) -> None:
         metabolomics.append(
             [s["sample_id"], *(base_met[donor] * np.exp(me + rng.normal(0, 0.1, 300)))]
         )
-    pd.DataFrame(micro, columns=["sample_id", *taxa]).to_parquet(
-        P1_DATASET_DIR / "example_microbiome_abundance.parquet", index=False
+    microbiome_filename = "example_microbiome_abundance.tsv"
+    metabolomics_filename = "example_metabolomics_abundance.tsv"
+    _write_table(
+        P1_DATASET_DIR / microbiome_filename,
+        pd.DataFrame(micro, columns=["sample_id", *taxa]),
     )
-    pd.DataFrame(metabolomics, columns=["sample_id", *mets]).to_parquet(
-        P1_DATASET_DIR / "example_metabolomics_abundance.parquet", index=False
+    _write_table(
+        P1_DATASET_DIR / metabolomics_filename,
+        pd.DataFrame(metabolomics, columns=["sample_id", *mets]),
     )
     pd.DataFrame(
         {
@@ -420,9 +421,9 @@ def _p1(rng: np.random.Generator) -> None:
     ann.to_csv(P1_DATASET_DIR / "example_metabolite_annotations.csv", index=False)
     files = {
         "sample_metadata": "example_sample_metadata.csv",
-        "microbiome": "example_microbiome_abundance.parquet",
+        "microbiome": microbiome_filename,
         "taxonomy": "example_taxonomy.csv",
-        "metabolomics": "example_metabolomics_abundance.parquet",
+        "metabolomics": metabolomics_filename,
         "metabolite_annotations": "example_metabolite_annotations.csv",
         "clinical_metadata": "example_clinical_metadata.csv",
     }

@@ -287,11 +287,13 @@ def test_navigation_titles_are_explicitly_capitalized():
         "Home",
         "Data Explorer",
         "Upload & Explore",
+        "Metadata Overview",
+        "Cross-Dataset Overview",
         "Microbiome",
         "Metabolomics",
-        "Treatment Effects",
-        "Drug Response Integration",
         "Multi-Omics Integration",
+        "Metabolite-Microbe Explorer",
+        "Help And Data Guide",
     ]
     assert all(f'title="{title}"' in source for title in expected)
     assert 'title="Overview"' not in source

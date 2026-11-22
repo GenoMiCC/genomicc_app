@@ -13,6 +13,6 @@ description: Synthetic example dataset demonstrating microbiome, drug_screen, me
 is_example: true
 files:
   sample_metadata: example_sample_metadata.csv
-  microbiome: example_bacterial_abundance.parquet
+  microbiome: example_bacterial_abundance.tsv
   drug_screen: example_drug_screen.csv
   metabolic_assay: example_metabolic_assay.csv
