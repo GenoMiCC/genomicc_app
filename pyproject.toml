@@ -35,4 +35,4 @@ push            = false
 pre_commit_hook = ".pre-commit.sh"
 
 [tool.bumpver.file_patterns]
-"pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
+"pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"', 'genomic_app:{version}']

@@ -29,9 +29,7 @@ Open `http://localhost:8501` on the machine running the app.
 To run the streamlit app with docker:
 
 ```bash
-docker run -it --rm -p 127.0.0.1:8501:8501 \
-  'registry.git.embl.org/grp-zimmermann-kogadeeva/
-  genomicc_app'
+docker run -it --rm -p 8501:8501 ghcr.io/genomicc/genomicc_app:0.1.3
 ```
 
 To build and run a local Docker image, use `make build` and `make container` from the repository root.
@@ -40,6 +38,5 @@ To build and run a local Docker image, use `make build` and `make container` fro
 
 To run the streamlit app with apptainer:
 ```bash
-apptainer exec --no-home --writable-tmpfs --workdir /app docker://registry.git.embl.org/grp-zimmermann-kogadeeva/genomicc_app streamlit run /app/app/app.py --server.headless true
-
+apptainer exec --no-home --writable-tmpfs --workdir /app docker://ghcr.io/genomicc/genomicc_app:0.1.3 streamlit run /app/app/app.py --server.headless true
 ```
