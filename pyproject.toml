@@ -1,6 +1,6 @@
 [project]
 name = "genomicc-app"
-version = "0.1.1"
+version = "0.1.2"
 description = "Streamlit app for exploring processed microbiome, metabolomics, and linked datasets."
 requires-python = ">=3.13,<3.14"
 dependencies = [
@@ -26,7 +26,7 @@ dev = ["pytest==8.4.1"]
 package = false
 
 [tool.bumpver]
-current_version = "0.1.1"
+current_version = "0.1.2"
 version_pattern = "MAJOR.MINOR.PATCH"
 commit_message  = "Bump version {old_version} -> {new_version}"
 commit          = true
