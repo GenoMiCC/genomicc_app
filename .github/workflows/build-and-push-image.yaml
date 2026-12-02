@@ -42,4 +42,6 @@ jobs:
         context: .
         file: Dockerfile
         push: true
-        tags: ghcr.io/${{ steps.ns.outputs.lower_owner }}/genomicc_app:latest
+        tags: |
+          ghcr.io/${{ steps.ns.outputs.lower_owner }}/genomicc_app:latest
+          ghcr.io/${{ steps.ns.outputs.lower_owner }}/genomicc_app:${{ github.ref_name }}
